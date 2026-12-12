@@ -124,21 +124,25 @@ func New(cfg config.Config, log *slog.Logger, pool *db.Pool) *App {
 	newsSvc := news.NewService(newsStore)
 	news.NewHandler(newsSvc, log).RegisterRoutes(mux)
 
-	// Tools catalog has no Postgres adapter: the source markdown files are the
-	// database, the store holds only the parsed snapshot. Usage votes are the
-	// separate SQL table, memory-backed when no pool exists.
+	var toolsStore tools.Store = tools.NewMemoryStore()
 	var voteStore tools.VoteStore = tools.NewMemoryVoteStore()
 	if pool != nil {
+		toolsStore = tools.NewPostgresStore(pool.DB)
 		voteStore = tools.NewPostgresVoteStore(pool.DB)
 	}
-	toolsSvc := tools.NewServiceWithVotes(tools.NewMemoryStore(), voteStore)
+	toolsSvc := tools.NewServiceWithSource(toolsStore, voteStore, cfg.ToolsSource)
 	tools.NewHandler(toolsSvc, log).RegisterRoutesWithAuth(mux, requireAuth, optionalAuth)
+
+	toolsSyncInterval := cfg.ToolsSyncInterval
+	if toolsSyncInterval <= 0 {
+		toolsSyncInterval = tools.DefaultSyncInterval
+	}
 
 	a := &App{
 		cfg:            cfg,
 		log:            log,
 		newsScheduler:  news.NewScheduler(newsSvc, log),
-		toolsScheduler: tools.NewScheduler(toolsSvc, log),
+		toolsScheduler: tools.NewSchedulerWithInterval(toolsSvc, log, toolsSyncInterval),
 	}
 	// Middleware order: log everything, then answer preflights, then route.
 	a.handler = a.withLogging(httpserver.CORS(mux, cfg.CORSOrigins))
@@ -154,9 +158,9 @@ func (a *App) Handler() http.Handler { return a.handler }
 // goroutine and tests never touch the network.
 func (a *App) RunNewsSync(ctx context.Context) { a.newsScheduler.Run(ctx) }
 
-// RunToolsSync keeps the tools snapshot fresh until ctx ends: one sync now,
-// then every day at midnight server time. It blocks, so main starts it in
-// its own goroutine and tests never touch the network.
+// RunToolsSync keeps the tools catalog synced from markdown until ctx ends:
+// one sync now, then on the configured interval (default 24 hours). It blocks,
+// so main starts it in its own goroutine and tests never touch the network.
 func (a *App) RunToolsSync(ctx context.Context) { a.toolsScheduler.Run(ctx) }
 
 // Run serves until ctx ends. It blocks. Start/stop lines live in main.

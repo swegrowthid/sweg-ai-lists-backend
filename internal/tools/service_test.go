@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -27,11 +28,11 @@ func fixtureServer(t *testing.T) *httptest.Server {
 	return server
 }
 
-// newTestService points the service at one test server and a memory store.
 func newTestService(t *testing.T, server *httptest.Server) (*Service, *MemoryStore) {
 	t.Helper()
 	store := NewMemoryStore()
-	svc := newServiceWithSource(store, source{rawBase: server.URL, client: server.Client()})
+	svc := NewServiceWithSource(store, nil, server.URL)
+	svc.source.client = server.Client()
 	return svc, store
 }
 
@@ -56,9 +57,12 @@ func idsCSV(rows []Tool) string {
 }
 
 func TestNewServiceFillsSourceDefaults(t *testing.T) {
-	svc := NewService(NewMemoryStore())
+	svc := NewService(NewMemoryStore(), nil)
 	if svc.source.rawBase != defaultRawBase {
 		t.Fatalf("rawBase = %q, want %q", svc.source.rawBase, defaultRawBase)
+	}
+	if svc.source.localDir != "" {
+		t.Fatalf("localDir = %q, want empty", svc.source.localDir)
 	}
 	if svc.source.pageBase != defaultPageBase {
 		t.Fatalf("pageBase = %q, want %q", svc.source.pageBase, defaultPageBase)
@@ -71,19 +75,19 @@ func TestNewServiceFillsSourceDefaults(t *testing.T) {
 func TestSyncStoresAllCategoriesInOrder(t *testing.T) {
 	svc, store := newTestService(t, fixtureServer(t))
 
-	stored, err := svc.Sync(context.Background())
+	res, err := svc.Sync(context.Background())
 	if err != nil {
 		t.Fatalf("Sync() error = %v", err)
 	}
-	if stored != 10 {
-		t.Fatalf("Sync() stored = %d, want 10", stored)
+	want := SyncResult{Total: 10, Inserted: 10}
+	if res != want {
+		t.Fatalf("Sync() = %+v, want %+v", res, want)
 	}
 
 	list := listTools(t, store)
 	if len(list) != 10 {
 		t.Fatalf("len(list) = %d, want 10", len(list))
 	}
-	// Catalog order: providers first, then coding agents, then ADE.
 	if list[0].ID != "P-001" || list[4].ID != "CA-001" || list[9].ID != "ADE-048" {
 		t.Fatalf("order = %q %q %q, want P-001 first, CA-001 then ADE-048 last",
 			list[0].ID, list[4].ID, list[9].ID)
@@ -95,19 +99,177 @@ func TestSyncStoresAllCategoriesInOrder(t *testing.T) {
 	}
 }
 
-func TestSyncTwiceReplacesSnapshot(t *testing.T) {
+func TestSyncTwiceIsIdempotent(t *testing.T) {
 	svc, store := newTestService(t, fixtureServer(t))
 	ctx := context.Background()
 
-	if _, err := svc.Sync(ctx); err != nil {
+	first, err := svc.Sync(ctx)
+	if err != nil {
 		t.Fatalf("first Sync() error = %v", err)
 	}
-	if _, err := svc.Sync(ctx); err != nil {
+	if first != (SyncResult{Total: 10, Inserted: 10}) {
+		t.Fatalf("first Sync() = %+v, want Total=10 Inserted=10", first)
+	}
+	second, err := svc.Sync(ctx)
+	if err != nil {
 		t.Fatalf("second Sync() error = %v", err)
+	}
+	if second != (SyncResult{Total: 10, Unchanged: 10}) {
+		t.Fatalf("second Sync() = %+v, want Total=10 Unchanged=10", second)
 	}
 	if list := listTools(t, store); len(list) != 10 {
 		t.Fatalf("len(list) = %d after the second sync, want 10", len(list))
 	}
+}
+
+func TestNewServiceWithSourceTrimsTrailingSlashOnHTTP(t *testing.T) {
+	server := fixtureServer(t)
+	store := NewMemoryStore()
+	svc := NewServiceWithSource(store, nil, server.URL+"/")
+	svc.source.client = server.Client()
+
+	res, err := svc.Sync(context.Background())
+	if err != nil {
+		t.Fatalf("Sync() error = %v", err)
+	}
+	if res != (SyncResult{Total: 10, Inserted: 10}) {
+		t.Fatalf("Sync() = %+v, want Total=10 Inserted=10", res)
+	}
+}
+
+func TestSyncFromLocalDirectoryAndReconciliation(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	for _, cat := range categories {
+		raw, err := os.ReadFile(filepath.Join("testdata", cat.file))
+		if err != nil {
+			t.Fatalf("read fixture %s: %v", cat.file, err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, cat.file), raw, 0o600); err != nil {
+			t.Fatalf("write fixture %s: %v", cat.file, err)
+		}
+	}
+
+	store := NewMemoryStore()
+	svc := NewServiceWithSource(store, nil, dir)
+
+	first, err := svc.Sync(ctx)
+	if err != nil {
+		t.Fatalf("first Sync() error = %v", err)
+	}
+	if first != (SyncResult{Total: 10, Inserted: 10}) {
+		t.Fatalf("first Sync() = %+v, want Total=10 Inserted=10", first)
+	}
+
+	noop, err := svc.Sync(ctx)
+	if err != nil {
+		t.Fatalf("noop Sync() error = %v", err)
+	}
+	if noop != (SyncResult{Total: 10, Unchanged: 10}) {
+		t.Fatalf("noop Sync() = %+v, want Total=10 Unchanged=10", noop)
+	}
+
+	// Mutate ade.md: keep ADE-001 unchanged, update ADE-012 name, delete ADE-048,
+	// add ADE-099 at the end so all earlier categories keep their positions.
+	updatedADE := `# ADE
+| ID | Tool | AI Features | Website | Status | Updated |
+|----|------|-------------|---------|--------|---------|
+| ADE-001 | Cursor | Chat, Generate, Autocomplete, Agent | [cursor.com](https://cursor.com) | ✅ Active | 12 Jul 2026 |
+| ADE-012 | Warp Pro | AI Terminal, Agent Mode, Warp Drive, IDE-like Editing | [warp.dev](https://www.warp.dev) | ✅ Active | 22 Jul 2026 |
+| ADE-099 | Nova IDE | Agent Mode | [nova.dev](https://nova.dev) | ✅ Active | 01 Oct 2026 |
+`
+	if err := os.WriteFile(filepath.Join(dir, "ade.md"), []byte(updatedADE), 0o600); err != nil {
+		t.Fatalf("write updated ade.md: %v", err)
+	}
+
+	diff, err := svc.Sync(ctx)
+	if err != nil {
+		t.Fatalf("diff Sync() error = %v", err)
+	}
+	wantDiff := SyncResult{Total: 10, Inserted: 1, Updated: 1, Deleted: 1, Unchanged: 8}
+	if diff != wantDiff {
+		t.Fatalf("diff Sync() = %+v, want %+v", diff, wantDiff)
+	}
+
+	warp, err := svc.Get(ctx, "ADE-012")
+	if err != nil || warp.Name != "Warp Pro" {
+		t.Fatalf("Get(ADE-012) = %+v, err=%v, want Warp Pro", warp, err)
+	}
+	if _, err := svc.Get(ctx, "ADE-048"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("Get(ADE-048) error = %v, want ErrNotFound", err)
+	}
+	if _, err := svc.Get(ctx, "ADE-099"); err != nil {
+		t.Fatalf("Get(ADE-099) error = %v", err)
+	}
+}
+
+func TestSyncLocalDirectoryValidationErrorsPreserveSnapshot(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	for _, cat := range categories {
+		raw, err := os.ReadFile(filepath.Join("testdata", cat.file))
+		if err != nil {
+			t.Fatalf("read fixture %s: %v", cat.file, err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, cat.file), raw, 0o600); err != nil {
+			t.Fatalf("write fixture %s: %v", cat.file, err)
+		}
+	}
+
+	store := NewMemoryStore()
+	svc := NewServiceWithSource(store, nil, dir)
+	if _, err := svc.Sync(ctx); err != nil {
+		t.Fatalf("initial Sync() error = %v", err)
+	}
+
+	t.Run("invalid utf-8", func(t *testing.T) {
+		orig, _ := os.ReadFile(filepath.Join(dir, "ade.md"))
+		t.Cleanup(func() { _ = os.WriteFile(filepath.Join(dir, "ade.md"), orig, 0o600) })
+
+		if err := os.WriteFile(filepath.Join(dir, "ade.md"), []byte{0xff, 0xfe, 0xfd}, 0o600); err != nil {
+			t.Fatalf("write invalid utf-8: %v", err)
+		}
+		if _, err := svc.Sync(ctx); err == nil {
+			t.Fatal("Sync() error = nil, want utf-8 failure")
+		}
+		if len(listTools(t, store)) != 10 {
+			t.Fatalf("snapshot clobbered after utf-8 error")
+		}
+	})
+
+	t.Run("exceeds size limit", func(t *testing.T) {
+		orig, _ := os.ReadFile(filepath.Join(dir, "ade.md"))
+		t.Cleanup(func() { _ = os.WriteFile(filepath.Join(dir, "ade.md"), orig, 0o600) })
+
+		oversize := make([]byte, maxFileBytes+1)
+		for i := range oversize {
+			oversize[i] = 'a'
+		}
+		if err := os.WriteFile(filepath.Join(dir, "ade.md"), oversize, 0o600); err != nil {
+			t.Fatalf("write oversize file: %v", err)
+		}
+		if _, err := svc.Sync(ctx); err == nil {
+			t.Fatal("Sync() error = nil, want size limit failure")
+		}
+		if len(listTools(t, store)) != 10 {
+			t.Fatalf("snapshot clobbered after size error")
+		}
+	})
+
+	t.Run("missing file", func(t *testing.T) {
+		orig, _ := os.ReadFile(filepath.Join(dir, "ade.md"))
+		t.Cleanup(func() { _ = os.WriteFile(filepath.Join(dir, "ade.md"), orig, 0o600) })
+
+		if err := os.Remove(filepath.Join(dir, "ade.md")); err != nil {
+			t.Fatalf("remove ade.md: %v", err)
+		}
+		if _, err := svc.Sync(ctx); err == nil {
+			t.Fatal("Sync() error = nil, want missing file failure")
+		}
+		if len(listTools(t, store)) != 10 {
+			t.Fatalf("snapshot clobbered after missing file error")
+		}
+	})
 }
 
 func TestSyncFailureKeepsTheLastSnapshot(t *testing.T) {

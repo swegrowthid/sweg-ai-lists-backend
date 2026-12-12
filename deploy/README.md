@@ -48,6 +48,11 @@ Asumsi: Ubuntu/Debian dengan systemd. Pastikan `rsync` dan `curl` terpasang.
    swegrowth.id agar tombol "Masuk dengan swegrowth.id" jalan; jalankan
    `make migrate-up` (00013 dan 00014) dulu. Kosong = endpoint
    `/auth/supabase` menjawab 503.
+   Opsional untuk katalog tools: set `TOOLS_SOURCE` untuk override sumber
+   markdown (URL raw base atau direktori lokal `.md`, kosong = repo GitHub
+   default) dan `TOOLS_SYNC_INTERVAL` untuk jadwal sync (default `24h`).
+   Pastikan migrasi `00016_create_tools.sql` sudah terpasang untuk tabel
+   `tools`.
 
 4. Pasang unit service:
 
@@ -104,6 +109,13 @@ protection rules di environment itu bila perlu tinjauan manual.
 - `APP_VERSION` terisi otomatis dari git SHA via `release.env`.
 - Bila `APP_ADDR` bukan port 8080, sesuaikan langkah `Health check`
   di `.github/workflows/ci.yml`.
-- Sync news jalan di dalam proses API, bukan unit systemd terpisah:
-  sekali saat start, lalu tiap 00:00 waktu server. Gagal sync = log warning,
-  daftar news lama tetap tersaji.
+- Sync news dan tools jalan di dalam proses API, bukan unit systemd terpisah:
+  - News: sekali saat start, lalu tiap 6 jam. Gagal sync = log warning, daftar
+    news lama tetap tersaji.
+  - Tools: markdown (`providers.md`, `codingagents.md`, `ade.md`) tetap
+    menjadi SSOT dan disinkronkan ke tabel Postgres `tools` (migrasi
+    `00016_create_tools.sql`) sekali saat start lalu tiap 24 jam (atau sesuai
+    `TOOLS_SYNC_INTERVAL`, sumber lewat `TOOLS_SOURCE`). Untuk sync manual,
+    jalankan `make sync-tools` di lokal atau `/opt/sweg-ai/bin/synctools`
+    (opsional `-source <url-atau-dir>`) di server. Gagal sync = log warning,
+    data terakhir di Postgres tetap tersaji.

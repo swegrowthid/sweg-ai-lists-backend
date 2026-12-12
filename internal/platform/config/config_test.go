@@ -3,6 +3,7 @@ package config
 import (
 	"reflect"
 	"testing"
+	"time"
 )
 
 // TestLoadSMTPConfigTrimsAndKeepsPasswordVerbatim proves SMTP values arrive
@@ -52,5 +53,44 @@ func TestLoadSMTPPortDefaultsTo465(t *testing.T) {
 func TestLoadHasNoJetEmailAPIKey(t *testing.T) {
 	if _, ok := reflect.TypeOf(Config{}).FieldByName("JetEmailAPIKey"); ok {
 		t.Fatal("Config still has a JetEmailAPIKey field")
+	}
+}
+
+func TestLoadToolsConfigDefaults(t *testing.T) {
+	t.Setenv("TOOLS_SOURCE", "")
+	t.Setenv("TOOLS_SYNC_INTERVAL", "")
+
+	cfg := Load()
+
+	if cfg.ToolsSource != "" {
+		t.Fatalf("ToolsSource = %q, want empty", cfg.ToolsSource)
+	}
+	if cfg.ToolsSyncInterval != 24*time.Hour {
+		t.Fatalf("ToolsSyncInterval = %v, want 24h", cfg.ToolsSyncInterval)
+	}
+}
+
+func TestLoadToolsConfigTrimsAndParsesInterval(t *testing.T) {
+	t.Setenv("TOOLS_SOURCE", "  ./tools-markdown  ")
+	t.Setenv("TOOLS_SYNC_INTERVAL", "  30m  ")
+
+	cfg := Load()
+
+	if cfg.ToolsSource != "./tools-markdown" {
+		t.Fatalf("ToolsSource = %q, want ./tools-markdown", cfg.ToolsSource)
+	}
+	if cfg.ToolsSyncInterval != 30*time.Minute {
+		t.Fatalf("ToolsSyncInterval = %v, want 30m", cfg.ToolsSyncInterval)
+	}
+}
+
+func TestLoadToolsSyncIntervalRejectsInvalidAndNonPositive(t *testing.T) {
+	for _, raw := range []string{"", "   ", "not-a-duration", "0", "0s", "-1h"} {
+		t.Run("raw="+raw, func(t *testing.T) {
+			t.Setenv("TOOLS_SYNC_INTERVAL", raw)
+			if got := Load().ToolsSyncInterval; got != 24*time.Hour {
+				t.Fatalf("ToolsSyncInterval = %v, want 24h", got)
+			}
+		})
 	}
 }

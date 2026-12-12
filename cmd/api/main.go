@@ -34,8 +34,8 @@ func main() {
 
 	log.Info("starting", "addr", cfg.Addr)
 	a := app.New(cfg, log, pool)
-	// News refreshes on a fixed 6-hour interval, tools on the daily midnight
-	// tick, both beside the server. Failures are logged, never fatal.
+	// News refreshes on a fixed 6-hour interval, tools once a day on the
+	// 00:00 UTC grid tick, both beside the server. Failures are logged, never fatal.
 	go a.RunNewsSync(ctx)
 	go a.RunToolsSync(ctx)
 	if err := a.Run(ctx); err != nil && !errors.Is(err, http.ErrServerClosed) {

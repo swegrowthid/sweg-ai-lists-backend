@@ -766,7 +766,7 @@ paths:
       responses:
         "200":
           description: >-
-            Satu tool dari snapshot. Membawa `votes` (selalu ada) dan `voted`
+            Satu tool dari katalog tersimpan. Membawa `votes` (selalu ada) dan `voted`
             (`false` untuk anonim atau token invalid). Tanpa token tetap 200.
           content:
             application/json:
@@ -821,7 +821,7 @@ paths:
               schema:
                 type: string
         "404":
-          description: Tool tidak ditemukan di snapshot
+          description: Tool tidak ditemukan di katalog
           content:
             text/plain:
               schema:
@@ -860,7 +860,7 @@ paths:
               schema:
                 type: string
         "404":
-          description: Tool tidak ditemukan di snapshot
+          description: Tool tidak ditemukan di katalog
           content:
             text/plain:
               schema:
@@ -1543,7 +1543,7 @@ components:
           description: Halaman GitHub file sumber untuk dibaca manusia.
         count:
           type: integer
-          description: Jumlah baris pada snapshot sync terakhir. 0 sebelum sync pertama.
+          description: Jumlah baris hasil sync terakhir. 0 sebelum sync pertama.
     Tool:
       type: object
       required: [id, category, name, website, website_label, status, updated, votes, voted]
@@ -1671,4 +1671,4 @@ tags:
   - name: news
     description: News AI dari beberapa sumber yang dikonfigurasi (feed RSS/Atom dan satu listing HTML), diisi sync berkala.
   - name: tools
-    description: Katalog tools AI dari markdown repo tools-ai-swe-growth, diisi sync harian.
+    description: Katalog tools AI dari markdown repo tools-ai-swe-growth, disimpan di Postgres dan diisi sync berkala (default tiap 24 jam) serta saat start.

@@ -6,31 +6,38 @@ import (
 	"time"
 )
 
-// Scheduler keeps the tools snapshot fresh: one sync now, then every day at
-// midnight server time. It blocks, so main runs it in its own goroutine.
+const DefaultSyncInterval = 24 * time.Hour
+
 type Scheduler struct {
-	svc *Service
-	log *slog.Logger
+	svc      *Service
+	log      *slog.Logger
+	interval time.Duration
 }
 
-// NewScheduler wires the service. Nil log falls back to slog.Default.
-func NewScheduler(svc *Service, log *slog.Logger) *Scheduler {
-	if svc == nil {
+func NewScheduler(service *Service, log *slog.Logger) *Scheduler {
+	return NewSchedulerWithInterval(service, log, DefaultSyncInterval)
+}
+
+func NewSchedulerWithInterval(service *Service, log *slog.Logger, interval time.Duration) *Scheduler {
+	if service == nil {
 		panic("tools: nil Service")
 	}
 	if log == nil {
 		log = slog.Default()
 	}
-	return &Scheduler{svc: svc, log: log}
+	if interval <= 0 {
+		interval = DefaultSyncInterval
+	}
+	return &Scheduler{svc: service, log: log, interval: interval}
 }
 
-// Run syncs once at startup and then on every local midnight until ctx ends.
-// A failed sync is logged, never fatal: the snapshot from the last good run
-// keeps serving and the next run retries.
 func (s *Scheduler) Run(ctx context.Context) {
 	s.syncOnce(ctx)
 	for {
-		timer := time.NewTimer(time.Until(nextMidnight(time.Now())))
+		if ctx.Err() != nil {
+			return
+		}
+		timer := time.NewTimer(time.Until(nextTick(time.Now(), s.interval)))
 		select {
 		case <-ctx.Done():
 			timer.Stop()
@@ -41,18 +48,29 @@ func (s *Scheduler) Run(ctx context.Context) {
 	}
 }
 
-// syncOnce runs one refresh and logs the outcome.
 func (s *Scheduler) syncOnce(ctx context.Context) {
-	stored, err := s.svc.Sync(ctx)
+	res, err := s.svc.Sync(ctx)
 	if err != nil {
 		s.log.Warn("tools sync failed", "error", err)
 		return
 	}
-	s.log.Info("tools sync done", "stored", stored)
+	s.log.Info(
+		"tools sync done",
+		"total", res.Total,
+		"inserted", res.Inserted,
+		"updated", res.Updated,
+		"deleted", res.Deleted,
+		"unchanged", res.Unchanged,
+	)
 }
 
-// nextMidnight returns the first local midnight strictly after now.
-func nextMidnight(now time.Time) time.Time {
-	midnight := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
-	return midnight.AddDate(0, 0, 1)
+// nextTick returns the first point on the fixed interval grid strictly after
+// now, measured from the Unix epoch so the schedule stays stable across restarts.
+func nextTick(now time.Time, interval time.Duration) time.Time {
+	next := now.Add(interval)
+	remainder := next.UnixNano() % int64(interval)
+	if remainder == 0 {
+		return next
+	}
+	return next.Add(-time.Duration(remainder))
 }

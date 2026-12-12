@@ -1,10 +1,6 @@
-// Package tools serves the AI tools catalog from the swegrowthid/tools-ai-swe-growth
-// repository. The three markdown files there are the database: a scheduler
-// fetches and parses them once at startup and then every day at midnight
-// server time, and keeps the result as an in-memory snapshot. No SQL table
-// mirrors the catalog; the markdown stays the single source of truth. Usage
-// votes live apart in the tool_votes SQL table and join the snapshot only at
-// response time.
+// Package tools serves the AI tools catalog synced from markdown source files
+// (swegrowthid/tools-ai-swe-growth by default) into a Store (PostgreSQL or
+// in-memory). Usage votes live apart in tool_votes and join at response time.
 package tools
 
 import (
@@ -105,6 +101,15 @@ type PageMeta struct {
 type ListResult struct {
 	Data []Tool   `json:"data"`
 	Meta PageMeta `json:"meta"`
+}
+
+// SyncResult reports row-level reconciliation counts from one catalog sync.
+type SyncResult struct {
+	Total     int `json:"total"`
+	Inserted  int `json:"inserted"`
+	Updated   int `json:"updated"`
+	Deleted   int `json:"deleted"`
+	Unchanged int `json:"unchanged"`
 }
 
 // VoteSummary carries the vote state of one tool for one viewer.
