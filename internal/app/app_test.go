@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -303,6 +304,53 @@ func TestAppToolsRoutesAreServed(t *testing.T) {
 	}
 	if len(cats) != 3 || cats[0].Slug != "providers" || cats[0].Count != 0 {
 		t.Fatalf("tools categories = %+v, want 3 rows with count 0", cats)
+	}
+}
+
+func TestAppToolsSyncUsesConfiguredSource(t *testing.T) {
+	cfg := config.Config{
+		Service:           "sweg-ai-test",
+		Env:               "test",
+		Version:           "test",
+		JWTSecret:         "test-secret-for-app-tests",
+		JWTAccessTTL:      24 * time.Hour,
+		JWTRefreshTTL:     24 * time.Hour,
+		ToolsSource:       "../tools/testdata",
+		ToolsSyncInterval: time.Hour,
+	}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	a := New(cfg, log, nil)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		a.RunToolsSync(ctx)
+	}()
+
+	deadline := time.Now().Add(2 * time.Second)
+	var total int
+	for time.Now().Before(deadline) {
+		res := doJSON(t, a.Handler(), http.MethodGet, "/tools", "", "")
+		if res.Code == http.StatusOK {
+			var page struct {
+				Meta struct {
+					Total int `json:"total"`
+				} `json:"meta"`
+			}
+			if err := json.Unmarshal(res.Body.Bytes(), &page); err == nil && page.Meta.Total > 0 {
+				total = page.Meta.Total
+				break
+			}
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	cancel()
+	<-done
+
+	if total == 0 {
+		t.Fatal("RunToolsSync did not populate tools from ToolsSource")
 	}
 }
 

@@ -29,19 +29,20 @@ mux -> auth.Handler -> auth.Service -> user.Service + tokens + RefreshStore
 mux -> auth.Handler -> auth.Magic -> user.Service + MagicStore + mailer.Mailer + tokens + RefreshStore
 mux -> post.Handler -> post.Service -> post.Store
 mux -> news.Handler -> news.Service -> news.Store
-mux -> tools.Handler -> tools.Service -> tools.Store + tools.VoteStore (memory tanpa pool, Postgres bila pool ada; migrasi 00011)
+mux -> tools.Handler -> tools.Service -> tools.Store + tools.VoteStore (memory tanpa pool, Postgres bila pool ada; migrasi 00011 & 00016)
 mux -> wanted.Handler -> wanted.Service -> wanted.Store + post.Service
 ```
 
 Nil pool jatuh ke memory store. Itu dipakai test dan `cmd/memserver`.
 Middleware: log, lalu CORS, lalu route. Tulis butuh Bearer token.
-Sync news jalan di goroutine sendiri: sekali saat start, lalu tiap 6 jam. Sync tools jalan sekali saat start, lalu tiap 00:00 waktu server.
+Sync news jalan di goroutine sendiri: sekali saat start, lalu tiap 6 jam. Sync tools jalan sekali saat start, lalu tiap 24 jam (atau sesuai `TOOLS_SYNC_INTERVAL`), dan bisa dipicu manual lewat `make sync-tools`.
 
 ## Struktur
 
 ```text
 cmd/api        binary API produksi (butuh DB)
 cmd/migrate    binary goose (up, down, status)
+cmd/synctools  CLI manual sync katalog tools dari markdown ke Postgres
 cmd/memserver  server scratch in-memory, untuk E2E lokal
 internal/app       wiring graf
 internal/user      register + list user
@@ -75,6 +76,7 @@ make vet
 make test
 make build
 make build-linux
+make sync-tools
 ```
 
 Kirim contoh email OTP ke inbox nyata. Perintah ini memakai template dan SMTP
@@ -119,6 +121,8 @@ Server jalan di `127.0.0.1:8790`. Data hilang saat proses mati.
 | `MAIL_FROM` | kosong | Pengirim email, mis. `swegai <noreply@ai-sweg.my.id>`. Alamat amplop diambil dari `<...>`, display name tetap di header `From`. Wajib saat kirim aktif. |
 | `MAGIC_LINK_TTL` | `15m` | Umur tautan dan kode login magic link satu kali pakai. |
 | `MAGIC_LINK_BASE_URL` | `http://localhost:4321/login/magic` (dev) | URL halaman konfirmasi frontend untuk magic link. Di prod: `https://ai.swegrowth.id/login/magic`. Wajib di prod. |
+| `TOOLS_SOURCE` | kosong (GitHub default) | Override sumber markdown tools: URL raw base (`http://`/`https://`) atau direktori lokal berisi `providers.md`, `codingagents.md`, `ade.md`. |
+| `TOOLS_SYNC_INTERVAL` | `24h` | Interval sync berkala katalog tools (durasi Go `> 0`). Nilai kosong, tidak valid, atau `<= 0` jatuh ke `24h`. |
 
 Prod butuh `CORS_ORIGINS=https://ai.swegrowth.id` agar frontend statis bisa panggil API dari browser. Halaman konfirmasi login ada di `MAGIC_LINK_BASE_URL=https://ai.swegrowth.id/login/magic`.
 
@@ -261,13 +265,18 @@ berikutnya mencoba lagi. Endpoint tidak pernah memanggil sumber.
 
 `GET /tools` menyajikan katalog tools AI dari repo
 `github.com/swegrowthid/tools-ai-swe-growth`. Tiga file markdown di repo itu
-adalah databasenya: `providers.md`, `codingagents.md`, `ade.md`. Tidak ada
-tabel SQL untuk katalog - parser membaca tabel markdown dan menyimpan hasilnya
-sebagai snapshot in-memory, lalu sync menggantinya atomik.
+tetap menjadi sumber kebenaran tunggal (SSOT): `providers.md`,
+`codingagents.md`, dan `ade.md`. Parser membaca tabel markdown dan
+menyelaraskan hasilnya secara transaksional ke tabel Postgres `tools` (migrasi
+`00016_create_tools.sql`), dengan urutan `position` eksplisit. Saat pool DB
+nil (test dan `cmd/memserver`), katalog memakai store in-memory.
 
-Sync berjalan di dalam proses API: sekali saat start, lalu tiap hari pukul
-00:00 waktu server. Endpoint tidak pernah memanggil GitHub. Kalau sync gagal,
-snapshot terakhir tetap tersaji dan run berikutnya mencoba lagi.
+Sync berjalan di dalam proses API: sekali saat start, lalu berkala tiap 24 jam
+(bisa diubah lewat `TOOLS_SYNC_INTERVAL`). Untuk memicu sync manual ke
+Postgres, jalankan `make sync-tools` atau
+`go run ./cmd/synctools -source <url-atau-dir>`. Sumber markdown bisa diganti
+lewat `TOOLS_SOURCE`. Endpoint tidak pernah memanggil GitHub. Jika sync gagal,
+data terakhir di Postgres tetap tersaji dan run berikutnya mencoba lagi.
 
 - `GET /tools/categories` menjawab mapping: `providers` (prefix `P`,
   `providers.md`), `coding-agents` (`CA`, `codingagents.md`), `ade` (`ADE`,
@@ -280,14 +289,15 @@ snapshot terakhir tetap tersaji dan run berikutnya mencoba lagi.
 - `status` dinormalisasi lowercase tanpa emoji; `updated` jadi `YYYY-MM-DD`.
 - Satu baris rusak tidak membatalkan file; file tanpa tabel ID membatalkan
   seluruh sync sehingga kategori tidak pernah kosong separuh.
-- Sumber atau kolom berubah = ubah `internal/tools/parser.go`, bukan skema.
+- Sumber atau kolom berubah = ubah `internal/tools/parser.go` dan migrasi bila
+  perlu.
 - Vote: satu user login boleh vote satu tool satu kali (`tool_id` uppercase
   dinormalisasi). `POST /tools/{id}/votes` vote baru jawab 201 dengan
   `VoteResult`; duplikat idempoten jawab 200. `DELETE /tools/{id}/votes`
   selalu jawab 200 + `VoteResult` terbaru. Tulis wajib login; baca publik:
   `GET /tools` dan `GET /tools/{id}` membawa `votes` (selalu ada) dan `voted`
   (`false` untuk anonim). `?sort=votes` default `desc`, tie-break id
-  ascending. Validasi snapshot: tool tak dikenal jawab 404 `tool not found`.
+  ascending. Validasi katalog: tool tak dikenal jawab 404 `tool not found`.
   Vote disimpan di tabel `tool_votes` (migrasi `00011`).
 
 ## Wanted
@@ -368,6 +378,7 @@ Goose melacak versi di `goose_db_version`. Migrasi lama tidak boleh ditulis ulan
 | `00013_users_supabase_id.sql` | Kolom `users.supabase_id` unik: akun swegrowth.id yang dipakai user lokal. |
 | `00014_user_identities.sql` | Tabel `user_identities` untuk akun eksternal yang tertaut. Isi dari `supabase_id`, lalu kolom itu dihapus. |
 | `00015_news_source.sql` | Kolom `news.source` + backfill baris lama ke `zainfathoni.com` + index `(source, published_at DESC, id)`. |
+| `00016_create_tools.sql` | Tabel `tools` untuk katalog tools AI hasil sync markdown (SSOT), termasuk urutan `position`. |
 
 Jangan pakai pooler transaksi port 6543 untuk migrasi. Pakai port 5432. Lihat panduan deploy.
 
@@ -393,6 +404,6 @@ Lihat `deploy/README.md`. Ringkas alur:
 
 Migrasi gagal = API lama tetap jalan. Secrets GitHub: `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY` wajib. `DEPLOY_PORT`, `DEPLOY_PATH` opsional.
 
-Sync news dan tools jalan di dalam biner API, tanpa unit systemd tambahan. News: sekali saat start lalu tiap 6 jam. Tools: sekali saat start lalu tiap 00:00 waktu server.
+Sync news dan tools jalan di dalam biner API, tanpa unit systemd tambahan. News: sekali saat start lalu tiap 6 jam. Tools: sekali saat start lalu tiap 24 jam (atau `TOOLS_SYNC_INTERVAL`), plus CLI manual `synctools` (`make sync-tools`).
 
 CI jalan di tiap push dan PR: vet, test, build linux. Job deploy hanya push `main`.

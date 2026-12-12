@@ -2,43 +2,53 @@ package tools
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 )
 
-// MemoryStore is the in-memory Store. The source markdown files are the
-// database; this store only holds the parsed snapshot between syncs.
 type MemoryStore struct {
 	mu    sync.RWMutex
 	tools []Tool
 	index map[string]int
 }
 
-// NewMemoryStore builds an empty store.
 func NewMemoryStore() *MemoryStore {
 	return &MemoryStore{index: map[string]int{}}
 }
 
-// ReplaceAll implements Store: one atomic swap of the whole snapshot.
-func (m *MemoryStore) ReplaceAll(_ context.Context, tools []Tool) error {
+func (m *MemoryStore) Sync(_ context.Context, tools []Tool) (SyncResult, error) {
+	next := dedupeTools(tools)
+
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	index := make(map[string]int, len(tools))
-	for i, tool := range tools {
-		if _, dup := index[tool.ID]; !dup {
-			index[tool.ID] = i
+	res := SyncResult{Total: len(next)}
+	nextIndex := make(map[string]int, len(next))
+	for pos, tool := range next {
+		nextIndex[tool.ID] = pos
+		oldPos, existed := m.index[tool.ID]
+		switch {
+		case !existed:
+			res.Inserted++
+		case oldPos != pos || !storedToolEqual(m.tools[oldPos], tool):
+			res.Updated++
+		default:
+			res.Unchanged++
 		}
 	}
-	m.tools = tools
-	m.index = index
-	return nil
+	for id := range m.index {
+		if _, kept := nextIndex[id]; !kept {
+			res.Deleted++
+		}
+	}
+
+	m.tools = next
+	m.index = nextIndex
+	return res, nil
 }
 
-// List implements Store. The snapshot keeps catalog order: category order
-// first, then file order inside each category. A Sort on the filter reorders
-// the match instead.
 func (m *MemoryStore) List(_ context.Context, filter ListFilter) ([]Tool, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -51,27 +61,94 @@ func (m *MemoryStore) List(_ context.Context, filter ListFilter) ([]Tool, error)
 		if filter.Query != "" && !toolMatchesQuery(tool, filter.Query) {
 			continue
 		}
-		out = append(out, tool)
+		out = append(out, cloneStoredTool(tool))
 	}
 	sortTools(out, filter.Sort, filter.Order)
 	return out, nil
 }
 
-// toolMatchesQuery reports whether one tool carries needle. The haystack is
-// the same one the browser filter used before paging moved to the server:
-// name, website label, status, minimum spend, and the ADE feature list, joined
-// by spaces. A query can therefore span two fields, as it could in the browser.
+func (m *MemoryStore) Get(_ context.Context, id string) (Tool, error) {
+	id = strings.ToUpper(strings.TrimSpace(id))
+
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	i, ok := m.index[id]
+	if !ok {
+		return Tool{}, ErrNotFound
+	}
+	return cloneStoredTool(m.tools[i]), nil
+}
+
+func dedupeTools(in []Tool) []Tool {
+	out := make([]Tool, 0, len(in))
+	seen := make(map[string]struct{}, len(in))
+	for _, tool := range in {
+		if _, dup := seen[tool.ID]; dup {
+			continue
+		}
+		seen[tool.ID] = struct{}{}
+		out = append(out, cloneStoredTool(tool))
+	}
+	return out
+}
+
+func cloneStoredTool(t Tool) Tool {
+	out := t
+	out.Votes = 0
+	out.Voted = false
+	if t.TopUp != nil {
+		v := *t.TopUp
+		out.TopUp = &v
+	}
+	if t.Subscribe != nil {
+		v := *t.Subscribe
+		out.Subscribe = &v
+	}
+	if len(t.AIFeatures) == 0 {
+		out.AIFeatures = nil
+	} else {
+		out.AIFeatures = append([]string(nil), t.AIFeatures...)
+	}
+	return out
+}
+
+func storedToolEqual(a, b Tool) bool {
+	return a.ID == b.ID &&
+		a.Category == b.Category &&
+		a.Name == b.Name &&
+		a.Website == b.Website &&
+		a.WebsiteLabel == b.WebsiteLabel &&
+		a.Status == b.Status &&
+		a.Updated == b.Updated &&
+		boolPtrEqual(a.TopUp, b.TopUp) &&
+		boolPtrEqual(a.Subscribe, b.Subscribe) &&
+		a.MinSpend == b.MinSpend &&
+		slices.Equal(a.AIFeatures, b.AIFeatures)
+}
+
+func boolPtrEqual(a, b *bool) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
+}
+
+// Space-joined haystack matches the original browser search so queries can span
+// adjacent fields (name, website label, status, minimum spend, ADE features).
 func toolMatchesQuery(tool Tool, needle string) bool {
 	needle = strings.ToLower(strings.TrimSpace(needle))
+	if needle == "" {
+		return true
+	}
 	fields := make([]string, 0, 4+len(tool.AIFeatures))
 	fields = append(fields, tool.Name, tool.WebsiteLabel, tool.Status, tool.MinSpend)
 	fields = append(fields, tool.AIFeatures...)
 	return strings.Contains(strings.ToLower(strings.Join(fields, " ")), needle)
 }
 
-// sortTools orders rows by the requested key, or leaves catalog order alone
-// when the key is empty. Rows that tie on the key order by id ascending in both
-// directions, so a page boundary never repeats or drops a row.
+// Ties always break by ID ascending in both directions so pagination boundaries
+// stay stable.
 func sortTools(rows []Tool, by, order string) {
 	if by == "" {
 		return
@@ -89,24 +166,9 @@ func sortTools(rows []Tool, by, order string) {
 	})
 }
 
-// compareToolKey orders two rows by the sort key alone. The updated column is
-// a YYYY-MM-DD text, so a plain string compare sorts it chronologically; source
-// text the parser could not turn into a date sorts along with it.
 func compareToolKey(a, b Tool, by string) int {
 	if by == SortUpdated {
 		return strings.Compare(a.Updated, b.Updated)
 	}
 	return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
-}
-
-// Get implements Store. The id is already normalized by the service.
-func (m *MemoryStore) Get(_ context.Context, id string) (Tool, error) {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-
-	i, ok := m.index[id]
-	if !ok {
-		return Tool{}, ErrNotFound
-	}
-	return m.tools[i], nil
 }

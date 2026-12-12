@@ -125,7 +125,7 @@ func TestToolsEndpointServesCategoriesAndDetail(t *testing.T) {
 }
 
 func TestToolsEndpointEmptyStoreAnswersEmptyPage(t *testing.T) {
-	mux := newTestMux(NewService(NewMemoryStore()))
+	mux := newTestMux(NewService(NewMemoryStore(), nil))
 
 	res := httptest.NewRecorder()
 	mux.ServeHTTP(res, httptest.NewRequest(http.MethodGet, "/tools", nil))

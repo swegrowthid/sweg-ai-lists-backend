@@ -38,6 +38,9 @@ type Config struct {
 	// The publishable key is public by design; it only names the project.
 	SupabaseURL            string
 	SupabasePublishableKey string
+
+	ToolsSource       string
+	ToolsSyncInterval time.Duration
 }
 
 // Load builds Config from environment with safe defaults.
@@ -88,17 +91,20 @@ func Load() Config {
 
 		SupabaseURL:            strings.TrimSpace(os.Getenv("SUPABASE_URL")),
 		SupabasePublishableKey: strings.TrimSpace(os.Getenv("SUPABASE_PUBLISHABLE_KEY")),
+
+		ToolsSource:       strings.TrimSpace(os.Getenv("TOOLS_SOURCE")),
+		ToolsSyncInterval: durationEnv("TOOLS_SYNC_INTERVAL", 24*time.Hour),
 	}
 }
 
-// durationEnv reads a Go duration from env, falling back on empty or invalid.
+// durationEnv reads a positive Go duration from env, falling back on empty, invalid, or <= 0.
 func durationEnv(key string, fallback time.Duration) time.Duration {
 	raw := strings.TrimSpace(os.Getenv(key))
 	if raw == "" {
 		return fallback
 	}
 	d, err := time.ParseDuration(raw)
-	if err != nil {
+	if err != nil || d <= 0 {
 		return fallback
 	}
 	return d
