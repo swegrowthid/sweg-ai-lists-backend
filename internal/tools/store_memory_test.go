@@ -157,3 +157,41 @@ func TestMemoryStoreClonesMutatedSlicesAndPointers(t *testing.T) {
 		t.Fatalf("stored tool mutated by caller: %+v", got)
 	}
 }
+
+func TestMemoryStoreSyncPreservesIndonesianCreatorFlag(t *testing.T) {
+	ctx := context.Background()
+	store := NewMemoryStore()
+	if _, err := store.Sync(ctx, []Tool{
+		{ID: "P-001", Category: "providers", Name: "Alpha", IndonesianCreator: true},
+		{ID: "P-002", Category: "providers", Name: "Beta"},
+	}); err != nil {
+		t.Fatalf("Sync() error = %v", err)
+	}
+
+	res, err := store.Sync(ctx, []Tool{
+		{ID: "P-001", Category: "providers", Name: "Alpha"},
+		{ID: "P-002", Category: "providers", Name: "Beta"},
+	})
+	if err != nil {
+		t.Fatalf("re-Sync() error = %v", err)
+	}
+	if want := (SyncResult{Total: 2, Unchanged: 2}); res != want {
+		t.Fatalf("re-Sync() = %+v, want %+v", res, want)
+	}
+
+	got, err := store.Get(ctx, "P-001")
+	if err != nil {
+		t.Fatalf("Get() error = %v", err)
+	}
+	if !got.IndonesianCreator {
+		t.Fatalf("Get(P-001).IndonesianCreator = false, want preserved true")
+	}
+
+	only, err := store.List(ctx, ListFilter{IndonesianOnly: true})
+	if err != nil {
+		t.Fatalf("List(IndonesianOnly) error = %v", err)
+	}
+	if ids := idsCSV(only); ids != "P-001" {
+		t.Fatalf("List(IndonesianOnly) ids = %s, want P-001", ids)
+	}
+}

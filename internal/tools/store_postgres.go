@@ -12,7 +12,7 @@ import (
 const toolsSelectColumns = `
 	id, category, name, website, website_label,
 	status, updated, top_up, subscribe, min_spend,
-	array_to_json(ai_features)::text
+	array_to_json(ai_features)::text, is_indonesian_creator
 `
 
 type PostgresStore struct {
@@ -115,6 +115,8 @@ func (s *PostgresStore) Sync(ctx context.Context, tools []Tool) (SyncResult, err
 
 // RETURNING (xmax = 0) distinguishes inserted rows from ON CONFLICT updates.
 // The IS DISTINCT FROM guard skips unchanged rows so updated_at stays intact.
+// is_indonesian_creator is excluded on purpose so the daily sync never
+// overwrites the curated database flag.
 func upsertSyncRows(ctx context.Context, tx *sql.Tx, payloadJSON string) (inserted, updated int, err error) {
 	rows, err := tx.QueryContext(ctx, `
 		INSERT INTO tools (
@@ -274,6 +276,7 @@ func scanTool(scanner rowScanner) (Tool, error) {
 		&subscribe,
 		&tool.MinSpend,
 		&featuresJSON,
+		&tool.IndonesianCreator,
 	); err != nil {
 		return Tool{}, err
 	}
@@ -303,6 +306,9 @@ func toolsWhere(filter ListFilter) (string, []any) {
 	if filter.Category != "" {
 		args = append(args, filter.Category)
 		conds = append(conds, fmt.Sprintf("category = $%d", len(args)))
+	}
+	if filter.IndonesianOnly {
+		conds = append(conds, `is_indonesian_creator = TRUE`)
 	}
 	if q := strings.TrimSpace(filter.Query); q != "" {
 		args = append(args, "%"+escapeLikePattern(q)+"%")

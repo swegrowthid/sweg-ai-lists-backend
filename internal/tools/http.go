@@ -74,6 +74,10 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, r, err)
 		return
 	}
+	if filter.IndonesianOnly, err = boolParam(q.Get("indonesian")); err != nil {
+		h.writeError(w, r, err)
+		return
+	}
 	list, err := h.svc.ListFor(r.Context(), filter, viewerID(r))
 	if err != nil {
 		h.writeError(w, r, err)
@@ -94,6 +98,19 @@ func pageParam(raw string) (int, error) {
 		return 0, ErrInvalidInput
 	}
 	return n, nil
+}
+
+// boolParam parses one optional boolean parameter. An absent parameter yields
+// false.
+func boolParam(raw string) (bool, error) {
+	if raw == "" {
+		return false, nil
+	}
+	v, err := strconv.ParseBool(raw)
+	if err != nil {
+		return false, ErrInvalidInput
+	}
+	return v, nil
 }
 
 func (h *Handler) categories(w http.ResponseWriter, r *http.Request) {

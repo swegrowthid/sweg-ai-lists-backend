@@ -224,6 +224,48 @@ func TestToolsEndpointSortsGroupsAndPages(t *testing.T) {
 	}
 }
 
+func TestToolsEndpointFiltersIndonesianCreator(t *testing.T) {
+	svc, store := newTestService(t, fixtureServer(t))
+	if _, err := svc.Sync(context.Background()); err != nil {
+		t.Fatalf("Sync() error = %v", err)
+	}
+	current, err := store.List(context.Background(), ListFilter{})
+	if err != nil {
+		t.Fatalf("List() error = %v", err)
+	}
+	for i := range current {
+		if current[i].ID == "P-001" {
+			current[i].IndonesianCreator = true
+		}
+	}
+	if _, err := store.Sync(context.Background(), current); err != nil {
+		t.Fatalf("seed flagged Sync() error = %v", err)
+	}
+	mux := newTestMux(svc)
+
+	res := httptest.NewRecorder()
+	mux.ServeHTTP(res, httptest.NewRequest(http.MethodGet, "/tools?indonesian=true", nil))
+	if res.Code != http.StatusOK {
+		t.Fatalf("indonesian=true status = %d; body = %s", res.Code, res.Body.String())
+	}
+	var list ListResult
+	if err := json.Unmarshal(res.Body.Bytes(), &list); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if ids := idsCSV(list.Data); ids != "P-001" || list.Meta.Total != 1 {
+		t.Fatalf("indonesian=true ids = %s total = %d, want P-001/1", ids, list.Meta.Total)
+	}
+	if len(list.Data) == 1 && !list.Data[0].IndonesianCreator {
+		t.Fatalf("P-001 is_indonesian_creator = false, want true")
+	}
+
+	res = httptest.NewRecorder()
+	mux.ServeHTTP(res, httptest.NewRequest(http.MethodGet, "/tools?indonesian=banana", nil))
+	if res.Code != http.StatusBadRequest {
+		t.Fatalf("indonesian=banana status = %d, want %d; body = %s", res.Code, http.StatusBadRequest, res.Body.String())
+	}
+}
+
 // TestToolsEndpointRejectsBadListParams pins the 400s the list endpoint returns
 // instead of silently ignoring a parameter it cannot honour.
 func TestToolsEndpointRejectsBadListParams(t *testing.T) {

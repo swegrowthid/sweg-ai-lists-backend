@@ -14,19 +14,20 @@ import (
 // fills them from the VoteStore before responding, so the snapshot never
 // carries vote state.
 type Tool struct {
-	ID           string   `json:"id"`
-	Category     string   `json:"category"`
-	Name         string   `json:"name"`
-	Website      string   `json:"website"`
-	WebsiteLabel string   `json:"website_label"`
-	Status       string   `json:"status"`
-	Updated      string   `json:"updated"`
-	TopUp        *bool    `json:"top_up,omitempty"`
-	Subscribe    *bool    `json:"subscribe,omitempty"`
-	MinSpend     string   `json:"min_spend,omitempty"`
-	AIFeatures   []string `json:"ai_features,omitempty"`
-	Votes        int      `json:"votes"`
-	Voted        bool     `json:"voted"`
+	ID                string   `json:"id"`
+	Category          string   `json:"category"`
+	Name              string   `json:"name"`
+	Website           string   `json:"website"`
+	WebsiteLabel      string   `json:"website_label"`
+	Status            string   `json:"status"`
+	Updated           string   `json:"updated"`
+	IndonesianCreator bool     `json:"is_indonesian_creator"`
+	TopUp             *bool    `json:"top_up,omitempty"`
+	Subscribe         *bool    `json:"subscribe,omitempty"`
+	MinSpend          string   `json:"min_spend,omitempty"`
+	AIFeatures        []string `json:"ai_features,omitempty"`
+	Votes             int      `json:"votes"`
+	Voted             bool     `json:"voted"`
 }
 
 // Category maps one source markdown file to one catalog category. Count is
@@ -73,14 +74,16 @@ const (
 // label, status, minimum spend, and the ADE feature list.
 // Sort and Order are empty for source catalog order, otherwise SortName or
 // SortUpdated paired with OrderAsc or OrderDesc. Page is 1-based and PerPage is
-// capped at MaxPerPage; both default when left at zero.
+// capped at MaxPerPage; both default when left at zero. IndonesianOnly keeps only
+// tools flagged as Indonesian creators.
 type ListFilter struct {
-	Category string
-	Query    string
-	Sort     string
-	Order    string
-	Page     int
-	PerPage  int
+	Category       string
+	Query          string
+	Sort           string
+	Order          string
+	Page           int
+	PerPage        int
+	IndonesianOnly bool
 }
 
 // PageMeta describes the page a list response carries.

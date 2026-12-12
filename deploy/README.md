@@ -119,3 +119,7 @@ protection rules di environment itu bila perlu tinjauan manual.
     jalankan `make sync-tools` di lokal atau `/opt/sweg-ai/bin/synctools`
     (opsional `-source <url-atau-dir>`) di server. Gagal sync = log warning,
     data terakhir di Postgres tetap tersaji.
+  - Tools: flag `is_indonesian_creator` adalah kurasi database, di-seed sekali
+    oleh migrasi `00017_tools_indonesian_creator.sql` (daftar 15 id di migrasi
+    itu), dan sync harian tidak pernah mengubahnya. Tandai manual bila perlu:
+    `UPDATE tools SET is_indonesian_creator = true WHERE id = 'P-066';`
