@@ -24,6 +24,12 @@ func (m *MemoryStore) Sync(_ context.Context, tools []Tool) (SyncResult, error) 
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
+	for i := range next {
+		if oldPos, existed := m.index[next[i].ID]; existed {
+			next[i].IndonesianCreator = next[i].IndonesianCreator || m.tools[oldPos].IndonesianCreator
+		}
+	}
+
 	res := SyncResult{Total: len(next)}
 	nextIndex := make(map[string]int, len(next))
 	for pos, tool := range next {
@@ -59,6 +65,9 @@ func (m *MemoryStore) List(_ context.Context, filter ListFilter) ([]Tool, error)
 			continue
 		}
 		if filter.Query != "" && !toolMatchesQuery(tool, filter.Query) {
+			continue
+		}
+		if filter.IndonesianOnly && !tool.IndonesianCreator {
 			continue
 		}
 		out = append(out, cloneStoredTool(tool))
@@ -121,6 +130,7 @@ func storedToolEqual(a, b Tool) bool {
 		a.WebsiteLabel == b.WebsiteLabel &&
 		a.Status == b.Status &&
 		a.Updated == b.Updated &&
+		a.IndonesianCreator == b.IndonesianCreator &&
 		boolPtrEqual(a.TopUp, b.TopUp) &&
 		boolPtrEqual(a.Subscribe, b.Subscribe) &&
 		a.MinSpend == b.MinSpend &&

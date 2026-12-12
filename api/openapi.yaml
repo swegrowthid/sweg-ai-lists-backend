@@ -708,6 +708,17 @@ paths:
             maximum: 100
             default: 20
           example: 50
+        - name: indonesian
+          in: query
+          required: false
+          description: >-
+            Bila true, hanya tool yang ditandai dibuat kreator atau perusahaan
+            Indonesia (`is_indonesian_creator`). Nilai selain boolean yang
+            dikenali (true/false, 1/0, t/f) ditolak dengan 400.
+          schema:
+            type: boolean
+            default: false
+          example: true
       responses:
         "200":
           description: >-
@@ -724,7 +735,8 @@ paths:
         "400":
           description: >-
             Parameter tidak valid. Contoh: group tak dikenal, sort atau order tak
-            didukung, page di bawah 1, per_page di luar 1..100, atau q memuat byte NUL.
+            didukung, page di bawah 1, per_page di luar 1..100, q memuat byte NUL,
+            atau nilai `indonesian` bukan boolean.
           content:
             text/plain:
               schema:
@@ -1546,7 +1558,7 @@ components:
           description: Jumlah baris hasil sync terakhir. 0 sebelum sync pertama.
     Tool:
       type: object
-      required: [id, category, name, website, website_label, status, updated, votes, voted]
+      required: [id, category, name, website, website_label, status, updated, is_indonesian_creator, votes, voted]
       properties:
         id:
           type: string
@@ -1575,6 +1587,12 @@ components:
           type: string
           description: Tanggal update sumber YYYY-MM-DD. Teks mentah bila sumber menyimpan format lain.
           example: "2026-07-12"
+        is_indonesian_creator:
+          type: boolean
+          description: >-
+            True bila dibuat kreator atau perusahaan Indonesia. Flag kurasi
+            database dan tidak berubah oleh sync harian.
+          example: true
         top_up:
           type: boolean
           description: Hanya kategori providers. Absen pada kategori lain.

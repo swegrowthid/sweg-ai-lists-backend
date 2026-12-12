@@ -284,6 +284,9 @@ data terakhir di Postgres tetap tersaji dan run berikutnya mencoba lagi.
 - `?category=` terima slug atau prefix, case-insensitive: `providers` = `p`.
 - `?q=` cocokkan substring case-insensitive pada nama, label situs, status,
   minimum spend, dan fitur AI (`ai_features`).
+- `?indonesian=true` hanya kembalikan tool kreator Indonesia
+  (`is_indonesian_creator`, selalu ada di JSON seperti `votes`/`voted`).
+  Flag ini kurasi database (seed migrasi `00017`) dan tidak diubah sync harian.
 - Field per kategori: providers membawa `top_up`, `subscribe`, `min_spend`;
   ade membawa `ai_features`. Field milik kategori lain tidak muncul di JSON.
 - `status` dinormalisasi lowercase tanpa emoji; `updated` jadi `YYYY-MM-DD`.

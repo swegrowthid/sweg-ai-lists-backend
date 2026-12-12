@@ -103,6 +103,11 @@ func TestToolsWhereBuildsExpectedClauses(t *testing.T) {
 		t.Fatalf("blank query = (%q, %v), want (TRUE, [])", where, args)
 	}
 
+	where, args = toolsWhere(ListFilter{IndonesianOnly: true})
+	if where != "is_indonesian_creator = TRUE" || len(args) != 0 {
+		t.Fatalf("indonesian filter = (%q, %v), want (is_indonesian_creator = TRUE, [])", where, args)
+	}
+
 	where, args = toolsWhere(ListFilter{Category: "providers", Query: ` 100%_a\b `})
 	if !strings.Contains(where, "category = $1") || !strings.Contains(where, `ILIKE $2 ESCAPE '\'`) {
 		t.Fatalf("where = %q", where)
@@ -145,6 +150,8 @@ func (f fakeRow) Scan(dest ...any) error {
 			*d = f.vals[i].(sql.NullBool)
 		case *sql.NullString:
 			*d = f.vals[i].(sql.NullString)
+		case *bool:
+			*d = f.vals[i].(bool)
 		}
 	}
 	return nil
@@ -158,9 +165,13 @@ func TestScanToolHandlesNullablesAndArrays(t *testing.T) {
 		sql.NullBool{Bool: false, Valid: true},
 		"$5",
 		sql.NullString{Valid: false},
+		true,
 	}})
 	if err != nil {
 		t.Fatalf("scanTool(provider) error = %v", err)
+	}
+	if !provider.IndonesianCreator {
+		t.Fatalf("provider.IndonesianCreator = false, want true: %+v", provider)
 	}
 	if provider.TopUp == nil || !*provider.TopUp || provider.Subscribe == nil || *provider.Subscribe || provider.AIFeatures != nil {
 		t.Fatalf("provider = %+v", provider)
@@ -173,6 +184,7 @@ func TestScanToolHandlesNullablesAndArrays(t *testing.T) {
 		sql.NullBool{Valid: false},
 		"",
 		sql.NullString{String: `["Chat","Agent"]`, Valid: true},
+		false,
 	}})
 	if err != nil {
 		t.Fatalf("scanTool(ade) error = %v", err)
@@ -185,6 +197,7 @@ func TestScanToolHandlesNullablesAndArrays(t *testing.T) {
 		"ADE-002", "ade", "Empty", "", "", "active", "",
 		sql.NullBool{}, sql.NullBool{}, "",
 		sql.NullString{String: `[]`, Valid: true},
+		false,
 	}})
 	if err != nil {
 		t.Fatalf("scanTool(empty features) error = %v", err)
@@ -197,6 +210,7 @@ func TestScanToolHandlesNullablesAndArrays(t *testing.T) {
 		"ADE-003", "ade", "Bad", "", "", "active", "",
 		sql.NullBool{}, sql.NullBool{}, "",
 		sql.NullString{String: `not-json`, Valid: true},
+		false,
 	}})
 	if err == nil {
 		t.Fatal("scanTool(invalid json) error = nil, want error")
@@ -293,6 +307,52 @@ func TestPostgresStoreIntegration(t *testing.T) {
 		}
 	}
 
+	// Indonesian creator flag is curated in the DB: Postgres sync must preserve it.
+	if _, err := pool.DB.ExecContext(ctx, `UPDATE tools SET is_indonesian_creator = true WHERE id = 'P-001'`); err != nil {
+		t.Fatalf("flag P-001 indonesian: %v", err)
+	}
+	flaggedPG, err := pgSvc.Sync(ctx)
+	if err != nil {
+		t.Fatalf("pg Sync() after flag error = %v", err)
+	}
+	if flaggedPG != (SyncResult{Total: 10, Unchanged: 10}) {
+		t.Fatalf("pg Sync() after flag = %+v, want Total=10 Unchanged=10", flaggedPG)
+	}
+	// Mirror the flag in the memory store so parity checks below stay valid.
+	memCurrent, err := memStore.List(ctx, ListFilter{})
+	if err != nil {
+		t.Fatalf("memStore.List() error = %v", err)
+	}
+	for i := range memCurrent {
+		if memCurrent[i].ID == "P-001" {
+			memCurrent[i].IndonesianCreator = true
+		}
+	}
+	if _, err := memStore.Sync(ctx, memCurrent); err != nil {
+		t.Fatalf("memStore.Sync(flagged) error = %v", err)
+	}
+	flaggedTool, err := pgStore.Get(ctx, "P-001")
+	if err != nil {
+		t.Fatalf("pgStore.Get(P-001) error = %v", err)
+	}
+	if !flaggedTool.IndonesianCreator {
+		t.Fatalf("pgStore.Get(P-001).IndonesianCreator = false, want preserved true")
+	}
+	onlyPG, err := pgStore.List(ctx, ListFilter{IndonesianOnly: true})
+	if err != nil {
+		t.Fatalf("pgStore.List(IndonesianOnly) error = %v", err)
+	}
+	if ids := idsCSV(onlyPG); ids != "P-001" {
+		t.Fatalf("pgStore.List(IndonesianOnly) ids = %s, want P-001", ids)
+	}
+	onlyMem, err := memStore.List(ctx, ListFilter{IndonesianOnly: true})
+	if err != nil {
+		t.Fatalf("memStore.List(IndonesianOnly) error = %v", err)
+	}
+	if ids := idsCSV(onlyMem); ids != "P-001" {
+		t.Fatalf("memStore.List(IndonesianOnly) ids = %s, want P-001", ids)
+	}
+
 	// Verify exact List parity against MemoryStore across sorts, filters, search, and nullables.
 	filters := []ListFilter{
 		{},
@@ -310,6 +370,7 @@ func TestPostgresStoreIntegration(t *testing.T) {
 		{Query: "  ALPHA  "},
 		{Query: `100%_literal\`},
 		{Category: "ade", Query: "agent", Sort: SortName, Order: OrderDesc},
+		{IndonesianOnly: true},
 	}
 	for _, f := range filters {
 		gotPG, err := pgStore.List(ctx, f)
