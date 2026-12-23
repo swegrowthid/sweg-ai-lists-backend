@@ -2,6 +2,7 @@ package config
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -92,5 +93,24 @@ func TestLoadToolsSyncIntervalRejectsInvalidAndNonPositive(t *testing.T) {
 				t.Fatalf("ToolsSyncInterval = %v, want 24h", got)
 			}
 		})
+	}
+}
+
+func TestLoadMigrateDBURLAndFallback(t *testing.T) {
+	t.Setenv("DB_URL", " postgres://app:secret@db.example.com:5432/postgres ")
+	t.Setenv("MIGRATE_DB_URL", " postgres://migrate:secret@db.example.com:5432/postgres ")
+
+	cfg := Load()
+	if cfg.MigrateDBURL != "postgres://migrate:secret@db.example.com:5432/postgres" {
+		t.Fatalf("MigrateDBURL = %q, want trimmed migrate URL", cfg.MigrateDBURL)
+	}
+	if cfg.MigrationDBURL() != cfg.MigrateDBURL {
+		t.Fatalf("MigrationDBURL() = %q, want MIGRATE_DB_URL", cfg.MigrationDBURL())
+	}
+
+	t.Setenv("MIGRATE_DB_URL", " ")
+	cfg = Load()
+	if cfg.MigrationDBURL() != strings.TrimSpace(cfg.DBURL) {
+		t.Fatalf("MigrationDBURL() = %q, want DB_URL fallback", cfg.MigrationDBURL())
 	}
 }

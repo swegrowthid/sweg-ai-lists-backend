@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -48,17 +50,40 @@ func NewSupabase(baseURL, apiKey string, users SupabaseUsers, tokens *Tokens, re
 	if baseURL == "" || strings.TrimSpace(apiKey) == "" {
 		panic("auth: empty Supabase URL or key")
 	}
+	parsed, err := url.Parse(baseURL)
+	if err != nil || parsed.Host == "" || parsed.User != nil {
+		panic("auth: invalid Supabase URL")
+	}
+	if parsed.Scheme != "https" && !(parsed.Scheme == "http" && isLoopbackHost(parsed.Hostname())) {
+		panic("auth: Supabase URL must use https")
+	}
+	if parsed.RawQuery != "" || parsed.Fragment != "" {
+		panic("auth: Supabase URL must not include query or fragment")
+	}
 	if users == nil || tokens == nil || refresh == nil {
 		panic("auth: nil Supabase dependency")
 	}
 	return &Supabase{
 		baseURL: baseURL,
 		apiKey:  strings.TrimSpace(apiKey),
-		client:  &http.Client{Timeout: 8 * time.Second},
+		client: &http.Client{
+			Timeout: 8 * time.Second,
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
+		},
 		users:   users,
 		tokens:  tokens,
 		refresh: refresh,
 	}
+}
+
+func isLoopbackHost(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 // Exchange resolves the token's account, finds or links the local user, and

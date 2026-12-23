@@ -9,13 +9,14 @@ import (
 // Config holds process-level settings.
 // Load reads env once at the edge. Inside the graph, trust Config.
 type Config struct {
-	Addr     string
-	Env      string
-	Version  string
-	Service  string
-	LogLevel string
-	DBURL    string
-	DocsUI   bool
+	Addr         string
+	Env          string
+	Version      string
+	Service      string
+	LogLevel     string
+	DBURL        string
+	MigrateDBURL string
+	DocsUI       bool
 
 	// Browser origins allowed to call the API cross-site, e.g. the static
 	// frontend host. Empty means no CORS headers: same-host callers only.
@@ -65,6 +66,7 @@ func Load() Config {
 	}
 	level := strings.ToLower(strings.TrimSpace(os.Getenv("APP_LOG_LEVEL")))
 	dbURL := strings.TrimSpace(os.Getenv("DB_URL"))
+	migrateDBURL := strings.TrimSpace(os.Getenv("MIGRATE_DB_URL"))
 	smtpPort := strings.TrimSpace(os.Getenv("SMTP_PORT"))
 	if smtpPort == "" {
 		smtpPort = "465"
@@ -76,6 +78,7 @@ func Load() Config {
 		Service:          service,
 		LogLevel:         level,
 		DBURL:            dbURL,
+		MigrateDBURL:     migrateDBURL,
 		DocsUI:           boolEnv("DOCS_UI", env != "prod"),
 		CORSOrigins:      listEnv("CORS_ORIGINS"),
 		JWTSecret:        strings.TrimSpace(os.Getenv("JWT_SECRET")),
@@ -134,6 +137,14 @@ func boolEnv(key string, fallback bool) bool {
 		return false
 	}
 	return fallback
+}
+
+// MigrationDBURL returns MIGRATE_DB_URL, falling back to DB_URL.
+func (c Config) MigrationDBURL() string {
+	if v := strings.TrimSpace(c.MigrateDBURL); v != "" {
+		return v
+	}
+	return strings.TrimSpace(c.DBURL)
 }
 
 // IsProd reports production mode for logger and handler behavior.
