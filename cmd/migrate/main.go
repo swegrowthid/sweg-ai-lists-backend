@@ -29,7 +29,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	pool, err := db.Open(ctx, cfg.DBURL)
+	pool, err := db.OpenForMigrations(ctx, cfg.MigrationDBURL())
 	if err != nil {
 		log.Error("db connect failed", "error", err)
 		os.Exit(1)

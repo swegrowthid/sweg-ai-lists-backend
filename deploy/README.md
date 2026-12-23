@@ -29,7 +29,7 @@ Asumsi: Ubuntu/Debian dengan systemd. Pastikan `rsync` dan `curl` terpasang.
    ```
 
 3. Tulis `/etc/sweg-ai/env` dengan mode 600 milik root. Isi lihat
-   `.env-example`: `DB_URL`, `JWT_SECRET`, `JWT_ACCESS_TTL`,
+   `.env-example`: `DB_URL`, `MIGRATE_DB_URL`, `JWT_SECRET`, `JWT_ACCESS_TTL`,
    `JWT_REFRESH_TTL`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`,
    `SMTP_PASSWORD`, `MAIL_FROM`, `MAGIC_LINK_TTL`,
    `MAGIC_LINK_BASE_URL`. Tambah `APP_ENV=prod` dan `APP_ADDR=:8080`.
@@ -124,3 +124,13 @@ protection rules di environment itu bila perlu tinjauan manual.
     `00018_tools_indonesian_backfill.sql` 13 id hasil re-audit), dan sync
     harian tidak pernah mengubahnya. Tandai manual bila perlu:
     `UPDATE tools SET is_indonesian_creator = true WHERE id = 'P-066';`
+
+## Keamanan koneksi Supabase
+
+- `DB_URL` untuk aplikasi boleh memakai pooler transaksi port `6543` atau koneksi langsung port `5432`.
+- `MIGRATE_DB_URL` wajib untuk migrasi bila `DB_URL` memakai port `6543`. Pakai port `5432` (direct atau session pooler). Jangan pakai port `6543` untuk goose.
+- Host remote wajib TLS. Kode menaikkan `sslmode` kosong menjadi `require`. Mode `disable`, `allow`, dan `prefer` untuk host remote ditolak.
+- Untuk produksi, pakai `sslmode=verify-full` dan `sslrootcert=/etc/sweg-ai/supabase-ca.crt` bila sertifikat CA Supabase sudah dipasang.
+- Aktifkan SSL enforcement di dashboard Supabase. Aktifkan network restrictions dan izinkan hanya IP server bila tersedia.
+- Jalankan migrasi `00019_enable_rls.sql` agar tabel `public` tidak terbuka untuk role `anon` dan `authenticated`.
+- Putar password database bila pernah tersebar. Jaga `/etc/sweg-ai/env` mode `600` milik root.

@@ -103,7 +103,8 @@ Server jalan di `127.0.0.1:8790`. Data hilang saat proses mati.
 
 | Key | Default | Arti |
 | --- | --- | --- |
-| `DB_URL` | kosong | URL Postgres penuh. Kosong = boot gagal. |
+| `DB_URL` | kosong | URL Postgres penuh. Kosong = boot gagal. Host remote wajib TLS. |
+| `MIGRATE_DB_URL` | kosong = `DB_URL` | URL khusus migrasi. Wajib port `5432`; port `6543` ditolak. |
 | `JWT_SECRET` | kosong | Secret HS256. Kosong = boot panic. |
 | `JWT_ACCESS_TTL` | `24h` | Umur access token. |
 | `JWT_REFRESH_TTL` | `168h` | Umur refresh token. |
@@ -382,8 +383,9 @@ Goose melacak versi di `goose_db_version`. Migrasi lama tidak boleh ditulis ulan
 | `00014_user_identities.sql` | Tabel `user_identities` untuk akun eksternal yang tertaut. Isi dari `supabase_id`, lalu kolom itu dihapus. |
 | `00015_news_source.sql` | Kolom `news.source` + backfill baris lama ke `zainfathoni.com` + index `(source, published_at DESC, id)`. |
 | `00016_create_tools.sql` | Tabel `tools` untuk katalog tools AI hasil sync markdown (SSOT), termasuk urutan `position`. |
+| `00019_enable_rls.sql` | RLS aktif untuk semua tabel aplikasi di `public`; akses `anon`/`authenticated` dicabut. |
 
-Jangan pakai pooler transaksi port 6543 untuk migrasi. Pakai port 5432. Lihat panduan deploy.
+Migrasi memakai `MIGRATE_DB_URL` (fallback `DB_URL`) dan wajib port `5432`. Port transaksi `6543` ditolak untuk migrasi. Koneksi remote wajib TLS (`require`, `verify-ca`, atau `verify-full`). Tabel aplikasi punya RLS sejak `00019`. Lihat panduan deploy.
 
 ## Test
 

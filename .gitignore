@@ -1,6 +1,9 @@
 .serena
 
 .env
+.env.*
+*.pem
+*.key
 dist/
 
 .omo/
