@@ -30,6 +30,9 @@ jobs:
       - name: Test
         run: make test
 
+      - name: Vulnerability scan
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
       - name: Build linux binaries
         run: make build-linux
 
