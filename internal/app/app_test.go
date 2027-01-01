@@ -354,22 +354,22 @@ func TestAppToolsSyncUsesConfiguredSource(t *testing.T) {
 	}
 }
 
-// TestAppWantedRoutesAreServed proves the wanted routes ride the production
-// graph. With memory stores the list starts empty, so the endpoint answers [].
-func TestAppWantedRoutesAreServed(t *testing.T) {
+func TestAppWantedRoutesAreRemoved(t *testing.T) {
 	handler := newTestApp(t).Handler()
 
-	res := doJSON(t, handler, http.MethodGet, "/wanted", "", "")
-	if res.Code != http.StatusOK {
-		t.Fatalf("wanted status = %d, want %d; body = %s", res.Code, http.StatusOK, res.Body.String())
+	routes := []struct {
+		method string
+		path   string
+	}{
+		{http.MethodGet, "/wanted"},
+		{http.MethodPost, "/wanted"},
+		{http.MethodDelete, "/wanted/setup-claude-code"},
 	}
-	if body := strings.TrimSpace(res.Body.String()); body != "[]" {
-		t.Fatalf("wanted body = %q, want an empty list", body)
-	}
-
-	res = doJSON(t, handler, http.MethodPost, "/wanted", `{"slug":"missing-post"}`, "")
-	if res.Code != http.StatusNotFound {
-		t.Fatalf("wanted add missing status = %d, want %d; body = %s", res.Code, http.StatusNotFound, res.Body.String())
+	for _, route := range routes {
+		res := doJSON(t, handler, route.method, route.path, "", "")
+		if res.Code != http.StatusNotFound {
+			t.Fatalf("%s %s status = %d, want %d; body = %s", route.method, route.path, res.Code, http.StatusNotFound, res.Body.String())
+		}
 	}
 }
 

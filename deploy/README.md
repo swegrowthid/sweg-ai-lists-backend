@@ -106,6 +106,10 @@ protection rules di environment itu bila perlu tinjauan manual.
   Biner lama masih membaca `users.supabase_id`. Sebelum memasang biner lama,
   jalankan `goose down` untuk 00014 dulu. Tanpa itu login swegrowth.id dan
   register menjawab 500.
+- Sebelum deploy yang menjalankan migrasi `00020_drop_wanted_posts.sql`, ekspor
+  tabel `wanted_posts` bila data masih diperlukan. Rollback ke biner lama wajib
+  menjalankan `goose down` untuk 00020 lebih dulu. Down membuat ulang tabel
+  kosong dengan RLS; baris yang terhapus tidak kembali.
 - `APP_VERSION` terisi otomatis dari git SHA via `release.env`.
 - Bila `APP_ADDR` bukan port 8080, sesuaikan langkah `Health check`
   di `.github/workflows/ci.yml`.
@@ -133,4 +137,5 @@ protection rules di environment itu bila perlu tinjauan manual.
 - Untuk produksi, pakai `sslmode=verify-full` dan `sslrootcert=/etc/sweg-ai/supabase-ca.crt` bila sertifikat CA Supabase sudah dipasang.
 - Aktifkan SSL enforcement di dashboard Supabase. Aktifkan network restrictions dan izinkan hanya IP server bila tersedia.
 - Jalankan migrasi `00019_enable_rls.sql` agar tabel `public` tidak terbuka untuk role `anon` dan `authenticated`.
+- Jalankan migrasi `00020_drop_wanted_posts.sql` untuk menghapus tabel, index, dan seluruh baris wanted. Deploy menjalankan migrasi ini sebelum me-restart API. Route Wanted lama dapat menjawab 500 selama jeda singkat.
 - Putar password database bila pernah tersebar. Jaga `/etc/sweg-ai/env` mode `600` milik root.
