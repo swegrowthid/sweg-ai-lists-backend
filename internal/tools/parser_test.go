@@ -93,6 +93,29 @@ func TestParseADESplitsTheFeaturesList(t *testing.T) {
 	}
 }
 
+func TestParsePersonalAgentsUsesTheSharedColumns(t *testing.T) {
+	list, err := parseTools(fixtureFile(t, "personalagents.md"), categories[3])
+	if err != nil {
+		t.Fatalf("parseTools() error = %v", err)
+	}
+	if len(list) != 3 {
+		t.Fatalf("len(list) = %d, want 3", len(list))
+	}
+	muse := list[0]
+	if muse.ID != "PA-001" || muse.Category != "personal-agents" || muse.Name != "Meta Muse" {
+		t.Fatalf("row 0 = %+v, want PA-001 Meta Muse in personal-agents", muse)
+	}
+	if muse.Website != "https://ai.meta.com/muse/" || muse.WebsiteLabel != "ai.meta.com/muse" {
+		t.Fatalf("website = %q / %q, want the link split into url and label", muse.Website, muse.WebsiteLabel)
+	}
+	if muse.Status != "active" || muse.Updated != "2027-01-01" {
+		t.Fatalf("status/updated = %q / %q, want active / 2027-01-01", muse.Status, muse.Updated)
+	}
+	if muse.TopUp != nil || muse.Subscribe != nil || muse.MinSpend != "" || muse.AIFeatures != nil {
+		t.Fatalf("personal agent row carries provider/ade fields: %+v", muse)
+	}
+}
+
 func TestParsePicksTheIDTableNotTheLegend(t *testing.T) {
 	// providers.md carries a second table (Legend: Symbol | Arti). The parser
 	// must skip it and read the table with an ID column only.

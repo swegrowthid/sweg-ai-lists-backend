@@ -127,8 +127,8 @@ func TestServiceListForSortVotes(t *testing.T) {
 	if ids := idsCSV(desc.Data); ids[:len("ADE-001,P-001,CA-001")] != "ADE-001,P-001,CA-001" {
 		t.Fatalf("desc ids = %s, want ADE-001,P-001,CA-001 first", ids)
 	}
-	if desc.Meta.Total != 10 {
-		t.Fatalf("desc total = %d, want 10", desc.Meta.Total)
+	if desc.Meta.Total != 13 {
+		t.Fatalf("desc total = %d, want 13", desc.Meta.Total)
 	}
 
 	asc, err := svc.ListFor(ctx, ListFilter{Sort: SortVotes, Order: OrderAsc}, "")
@@ -143,16 +143,16 @@ func TestServiceListForSortVotes(t *testing.T) {
 	if last.ID != "P-001" {
 		t.Fatalf("asc last id = %s, want P-001 (2 votes, highest id)", last.ID)
 	}
-	if asc.Meta.Total != 10 || asc.Meta.TotalPages != 1 {
-		t.Fatalf("asc meta = %+v, want total 10 across 1 page", asc.Meta)
+	if asc.Meta.Total != 13 || asc.Meta.TotalPages != 1 {
+		t.Fatalf("asc meta = %+v, want total 13 across 1 page", asc.Meta)
 	}
 
 	paged, err := svc.ListFor(ctx, ListFilter{Sort: SortVotes, Page: 2, PerPage: 4}, "user-1")
 	if err != nil {
 		t.Fatalf("ListFor(paged) error = %v", err)
 	}
-	if paged.Meta != (PageMeta{Page: 2, PerPage: 4, Total: 10, TotalPages: 3}) {
-		t.Fatalf("paged meta = %+v, want 2/4/10/3", paged.Meta)
+	if paged.Meta != (PageMeta{Page: 2, PerPage: 4, Total: 13, TotalPages: 4}) {
+		t.Fatalf("paged meta = %+v, want 2/4/13/4", paged.Meta)
 	}
 	if len(paged.Data) != 4 {
 		t.Fatalf("paged rows = %d, want 4", len(paged.Data))

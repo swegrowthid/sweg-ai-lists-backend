@@ -11,9 +11,10 @@ import (
 	"testing"
 )
 
-// fixtureServer serves the three trimmed real source files at /providers.md,
-// /codingagents.md, and /ade.md, the same paths the raw GitHub base uses.
-// The whole fetch path runs: request, body read, table parse, replace.
+// fixtureServer serves the four trimmed real source files at /providers.md,
+// /codingagents.md, /ade.md, and /personalagents.md, the same paths the raw
+// GitHub base uses. The whole fetch path runs: request, body read, table parse,
+// replace.
 func fixtureServer(t *testing.T) *httptest.Server {
 	t.Helper()
 	mux := http.NewServeMux()
@@ -79,18 +80,18 @@ func TestSyncStoresAllCategoriesInOrder(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Sync() error = %v", err)
 	}
-	want := SyncResult{Total: 10, Inserted: 10}
+	want := SyncResult{Total: 13, Inserted: 13}
 	if res != want {
 		t.Fatalf("Sync() = %+v, want %+v", res, want)
 	}
 
 	list := listTools(t, store)
-	if len(list) != 10 {
-		t.Fatalf("len(list) = %d, want 10", len(list))
+	if len(list) != 13 {
+		t.Fatalf("len(list) = %d, want 13", len(list))
 	}
-	if list[0].ID != "P-001" || list[4].ID != "CA-001" || list[9].ID != "ADE-048" {
-		t.Fatalf("order = %q %q %q, want P-001 first, CA-001 then ADE-048 last",
-			list[0].ID, list[4].ID, list[9].ID)
+	if list[0].ID != "P-001" || list[4].ID != "CA-001" || list[9].ID != "ADE-048" || list[12].ID != "PA-056" {
+		t.Fatalf("order = %q %q %q %q, want P-001 first, CA-001, ADE-048, then PA-056 last",
+			list[0].ID, list[4].ID, list[9].ID, list[12].ID)
 	}
 	for _, tool := range list {
 		if tool.Category == "" || tool.Name == "" || tool.Status == "" {
@@ -107,18 +108,18 @@ func TestSyncTwiceIsIdempotent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("first Sync() error = %v", err)
 	}
-	if first != (SyncResult{Total: 10, Inserted: 10}) {
-		t.Fatalf("first Sync() = %+v, want Total=10 Inserted=10", first)
+	if first != (SyncResult{Total: 13, Inserted: 13}) {
+		t.Fatalf("first Sync() = %+v, want Total=13 Inserted=13", first)
 	}
 	second, err := svc.Sync(ctx)
 	if err != nil {
 		t.Fatalf("second Sync() error = %v", err)
 	}
-	if second != (SyncResult{Total: 10, Unchanged: 10}) {
-		t.Fatalf("second Sync() = %+v, want Total=10 Unchanged=10", second)
+	if second != (SyncResult{Total: 13, Unchanged: 13}) {
+		t.Fatalf("second Sync() = %+v, want Total=13 Unchanged=13", second)
 	}
-	if list := listTools(t, store); len(list) != 10 {
-		t.Fatalf("len(list) = %d after the second sync, want 10", len(list))
+	if list := listTools(t, store); len(list) != 13 {
+		t.Fatalf("len(list) = %d after the second sync, want 13", len(list))
 	}
 }
 
@@ -132,8 +133,8 @@ func TestNewServiceWithSourceTrimsTrailingSlashOnHTTP(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Sync() error = %v", err)
 	}
-	if res != (SyncResult{Total: 10, Inserted: 10}) {
-		t.Fatalf("Sync() = %+v, want Total=10 Inserted=10", res)
+	if res != (SyncResult{Total: 13, Inserted: 13}) {
+		t.Fatalf("Sync() = %+v, want Total=13 Inserted=13", res)
 	}
 }
 
@@ -157,16 +158,16 @@ func TestSyncFromLocalDirectoryAndReconciliation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("first Sync() error = %v", err)
 	}
-	if first != (SyncResult{Total: 10, Inserted: 10}) {
-		t.Fatalf("first Sync() = %+v, want Total=10 Inserted=10", first)
+	if first != (SyncResult{Total: 13, Inserted: 13}) {
+		t.Fatalf("first Sync() = %+v, want Total=13 Inserted=13", first)
 	}
 
 	noop, err := svc.Sync(ctx)
 	if err != nil {
 		t.Fatalf("noop Sync() error = %v", err)
 	}
-	if noop != (SyncResult{Total: 10, Unchanged: 10}) {
-		t.Fatalf("noop Sync() = %+v, want Total=10 Unchanged=10", noop)
+	if noop != (SyncResult{Total: 13, Unchanged: 13}) {
+		t.Fatalf("noop Sync() = %+v, want Total=13 Unchanged=13", noop)
 	}
 
 	// Mutate ade.md: keep ADE-001 unchanged, update ADE-012 name, delete ADE-048,
@@ -186,7 +187,7 @@ func TestSyncFromLocalDirectoryAndReconciliation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("diff Sync() error = %v", err)
 	}
-	wantDiff := SyncResult{Total: 10, Inserted: 1, Updated: 1, Deleted: 1, Unchanged: 8}
+	wantDiff := SyncResult{Total: 13, Inserted: 1, Updated: 1, Deleted: 1, Unchanged: 11}
 	if diff != wantDiff {
 		t.Fatalf("diff Sync() = %+v, want %+v", diff, wantDiff)
 	}
@@ -232,7 +233,7 @@ func TestSyncLocalDirectoryValidationErrorsPreserveSnapshot(t *testing.T) {
 		if _, err := svc.Sync(ctx); err == nil {
 			t.Fatal("Sync() error = nil, want utf-8 failure")
 		}
-		if len(listTools(t, store)) != 10 {
+		if len(listTools(t, store)) != 13 {
 			t.Fatalf("snapshot clobbered after utf-8 error")
 		}
 	})
@@ -251,7 +252,7 @@ func TestSyncLocalDirectoryValidationErrorsPreserveSnapshot(t *testing.T) {
 		if _, err := svc.Sync(ctx); err == nil {
 			t.Fatal("Sync() error = nil, want size limit failure")
 		}
-		if len(listTools(t, store)) != 10 {
+		if len(listTools(t, store)) != 13 {
 			t.Fatalf("snapshot clobbered after size error")
 		}
 	})
@@ -266,7 +267,7 @@ func TestSyncLocalDirectoryValidationErrorsPreserveSnapshot(t *testing.T) {
 		if _, err := svc.Sync(ctx); err == nil {
 			t.Fatal("Sync() error = nil, want missing file failure")
 		}
-		if len(listTools(t, store)) != 10 {
+		if len(listTools(t, store)) != 13 {
 			t.Fatalf("snapshot clobbered after missing file error")
 		}
 	})
@@ -296,8 +297,8 @@ func TestSyncFailureKeepsTheLastSnapshot(t *testing.T) {
 	if _, err := svc.Sync(ctx); err == nil {
 		t.Fatal("Sync() error = nil, want a failure")
 	}
-	if list := listTools(t, store); len(list) != 10 {
-		t.Fatalf("len(list) = %d after a failed sync, want the 10 old rows", len(list))
+	if list := listTools(t, store); len(list) != 13 {
+		t.Fatalf("len(list) = %d after a failed sync, want the 13 old rows", len(list))
 	}
 }
 
@@ -322,6 +323,21 @@ func TestListFiltersCategoryAndQuery(t *testing.T) {
 	}
 	if len(byPrefix.Data) != 3 || byPrefix.Data[0].ID != "ADE-001" || byPrefix.Meta.Total != 3 {
 		t.Fatalf("by prefix = %+v, want the 3 ADE rows", byPrefix)
+	}
+
+	personal, err := svc.List(ctx, ListFilter{Category: "personal-agents"})
+	if err != nil {
+		t.Fatalf("List() personal-agents error = %v", err)
+	}
+	if ids := idsCSV(personal.Data); ids != "PA-001,PA-003,PA-056" || personal.Meta.Total != 3 {
+		t.Fatalf("personal-agents = %+v, want the 3 personal agents in catalog order", personal)
+	}
+	personalByPrefix, err := svc.List(ctx, ListFilter{Category: "pa"})
+	if err != nil {
+		t.Fatalf("List() personal prefix error = %v", err)
+	}
+	if ids := idsCSV(personalByPrefix.Data); ids != "PA-001,PA-003,PA-056" {
+		t.Fatalf("personal prefix ids = %s, want the 3 personal agents", ids)
 	}
 
 	found, err := svc.List(ctx, ListFilter{Query: "cursor"})
@@ -361,7 +377,7 @@ func TestListQueryUsesTheFullSearchHaystack(t *testing.T) {
 		{"groq.com", "P-005", 1},
 		{"pay-as-you-go", "P-005", 1},
 		{"autocomplete", "ADE-001", 1},
-		{"active", "P-001,P-005,P-026,P-153,CA-001,CA-018,CA-054,ADE-001,ADE-012,ADE-048", 10},
+		{"active", "P-001,P-005,P-026,P-153,CA-001,CA-018,CA-054,ADE-001,ADE-012,ADE-048,PA-001,PA-003,PA-056", 13},
 		{"  CURSOR  ", "ADE-001", 1},
 	} {
 		got, err := svc.List(ctx, ListFilter{Query: tc.query})
@@ -434,15 +450,16 @@ func TestListSortsByNameAndUpdated(t *testing.T) {
 		t.Fatalf("Sync() error = %v", err)
 	}
 
-	// The fixtures hold Cursor, Devin, GitHub Copilot, Groq, HematToken, OmO,
-	// OpenAgentic.id, OpenAI, Warp and Zuse. "OmO" lands before "OpenAI" because
-	// "om" precedes "op".
-	nameAsc := "ADE-001,CA-018,CA-001,P-005,P-153,CA-054,P-026,P-001,ADE-012,ADE-048"
-	nameDesc := "ADE-048,ADE-012,P-001,P-026,CA-054,P-153,P-005,CA-001,CA-018,ADE-001"
+	// The fixtures hold Cursor, Devin, GitHub Copilot, Groq, HematToken, Meta
+	// Muse, OmO, OpenAgentic.id, OpenAI, Perplexity Computer, Poke, Warp and
+	// Zuse. "OmO" lands before "OpenAI" because "om" precedes "op".
+	nameAsc := "ADE-001,CA-018,CA-001,P-005,P-153,PA-001,CA-054,P-026,P-001,PA-056,PA-003,ADE-012,ADE-048"
+	nameDesc := "ADE-048,ADE-012,PA-003,PA-056,P-001,P-026,CA-054,PA-001,P-153,P-005,CA-001,CA-018,ADE-001"
 	// Four rows share 2026-07-12 and two share 2026-09-24. The id tie-break keeps
-	// each run in id order even when the date order is reversed.
-	updatedAsc := "ADE-001,CA-001,P-001,P-005,ADE-012,CA-018,P-026,P-153,ADE-048,CA-054"
-	updatedDesc := "ADE-048,CA-054,P-153,P-026,ADE-012,CA-018,ADE-001,CA-001,P-001,P-005"
+	// each run in id order even when the date order is reversed. The three PA
+	// rows share 2027-01-01, the newest date in the catalog.
+	updatedAsc := "ADE-001,CA-001,P-001,P-005,ADE-012,CA-018,P-026,P-153,ADE-048,CA-054,PA-001,PA-003,PA-056"
+	updatedDesc := "PA-001,PA-003,PA-056,ADE-048,CA-054,P-153,P-026,ADE-012,CA-018,ADE-001,CA-001,P-001,P-005"
 
 	for _, tc := range []struct {
 		name   string
@@ -476,15 +493,15 @@ func TestListGroupVocabulary(t *testing.T) {
 		t.Fatalf("Sync() error = %v", err)
 	}
 
-	whole := "P-001,P-005,P-026,P-153,CA-001,CA-018,CA-054,ADE-001,ADE-012,ADE-048"
+	whole := "P-001,P-005,P-026,P-153,CA-001,CA-018,CA-054,ADE-001,ADE-012,ADE-048,PA-001,PA-003,PA-056"
 	for _, tc := range []struct {
 		group string
 		want  string
 		total int
 	}{
-		{"", whole, 10},
-		{"all", whole, 10},
-		{"ALL", whole, 10},
+		{"", whole, 13},
+		{"all", whole, 13},
+		{"ALL", whole, 13},
 		{"provider", "P-001,P-005,P-026,P-153", 4},
 		{"providers", "P-001,P-005,P-026,P-153", 4},
 		{"p", "P-001,P-005,P-026,P-153", 4},
@@ -495,6 +512,12 @@ func TestListGroupVocabulary(t *testing.T) {
 		{"ca", "CA-001,CA-018,CA-054", 3},
 		{"ade", "ADE-001,ADE-012,ADE-048", 3},
 		{"ADE", "ADE-001,ADE-012,ADE-048", 3},
+		{"personal-agent", "PA-001,PA-003,PA-056", 3},
+		{"personal_agent", "PA-001,PA-003,PA-056", 3},
+		{"personal agent", "PA-001,PA-003,PA-056", 3},
+		{"personal-agents", "PA-001,PA-003,PA-056", 3},
+		{"pa", "PA-001,PA-003,PA-056", 3},
+		{"PA", "PA-001,PA-003,PA-056", 3},
 	} {
 		got, err := svc.List(ctx, ListFilter{Category: tc.group})
 		if err != nil {
@@ -529,24 +552,32 @@ func TestListPagesTheCatalog(t *testing.T) {
 	if ids := idsCSV(first.Data); ids != "ADE-001,CA-018,CA-001,P-005" {
 		t.Fatalf("page 1 ids = %s, want the first 4 by name", ids)
 	}
-	if first.Meta != (PageMeta{Page: 1, PerPage: 4, Total: 10, TotalPages: 3}) {
-		t.Fatalf("page 1 meta = %+v, want 1/4/10/3", first.Meta)
+	if first.Meta != (PageMeta{Page: 1, PerPage: 4, Total: 13, TotalPages: 4}) {
+		t.Fatalf("page 1 meta = %+v, want 1/4/13/4", first.Meta)
 	}
 
 	middle, err := svc.List(ctx, page(2))
 	if err != nil {
 		t.Fatalf("List(page=2) error = %v", err)
 	}
-	if ids := idsCSV(middle.Data); ids != "P-153,CA-054,P-026,P-001" {
+	if ids := idsCSV(middle.Data); ids != "P-153,PA-001,CA-054,P-026" {
 		t.Fatalf("page 2 ids = %s, want the middle 4 by name", ids)
 	}
 
-	last, err := svc.List(ctx, page(3))
+	third, err := svc.List(ctx, page(3))
 	if err != nil {
 		t.Fatalf("List(page=3) error = %v", err)
 	}
-	if ids := idsCSV(last.Data); ids != "ADE-012,ADE-048" {
-		t.Fatalf("page 3 ids = %s, want the last 2 by name", ids)
+	if ids := idsCSV(third.Data); ids != "P-001,PA-056,PA-003,ADE-012" {
+		t.Fatalf("page 3 ids = %s, want rows 9 to 12 by name", ids)
+	}
+
+	last, err := svc.List(ctx, page(4))
+	if err != nil {
+		t.Fatalf("List(page=4) error = %v", err)
+	}
+	if ids := idsCSV(last.Data); ids != "ADE-048" {
+		t.Fatalf("page 4 ids = %s, want the last row by name", ids)
 	}
 
 	past, err := svc.List(ctx, page(9))
@@ -556,8 +587,8 @@ func TestListPagesTheCatalog(t *testing.T) {
 	if len(past.Data) != 0 {
 		t.Fatalf("page 9 ids = %s, want no rows", idsCSV(past.Data))
 	}
-	if past.Meta != (PageMeta{Page: 9, PerPage: 4, Total: 10, TotalPages: 3}) {
-		t.Fatalf("page 9 meta = %+v, want 9/4/10/3", past.Meta)
+	if past.Meta != (PageMeta{Page: 9, PerPage: 4, Total: 13, TotalPages: 4}) {
+		t.Fatalf("page 9 meta = %+v, want 9/4/13/4", past.Meta)
 	}
 }
 
@@ -587,7 +618,7 @@ func TestListRejectsBadSortAndPaging(t *testing.T) {
 	if err != nil {
 		t.Fatalf("List() order only error = %v", err)
 	}
-	if kept.Meta != (PageMeta{Page: 1, PerPage: 1, Total: 10, TotalPages: 10}) {
+	if kept.Meta != (PageMeta{Page: 1, PerPage: 1, Total: 13, TotalPages: 13}) {
 		t.Fatalf("List() order only meta = %+v, want the requested page size", kept.Meta)
 	}
 }
@@ -626,8 +657,8 @@ func TestCategoriesReportsTheMapping(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Categories() error = %v", err)
 	}
-	if len(list) != 3 {
-		t.Fatalf("len(categories) = %d, want 3", len(list))
+	if len(list) != 4 {
+		t.Fatalf("len(categories) = %d, want 4", len(list))
 	}
 	want := []struct {
 		slug, name, prefix, file string
@@ -636,6 +667,7 @@ func TestCategoriesReportsTheMapping(t *testing.T) {
 		{"providers", "Providers", "P", "providers.md", 4},
 		{"coding-agents", "Coding Agents", "CA", "codingagents.md", 3},
 		{"ade", "AI Dev Environment", "ADE", "ade.md", 3},
+		{"personal-agents", "Personal AI Agents", "PA", "personalagents.md", 3},
 	}
 	for i, w := range want {
 		got := list[i]

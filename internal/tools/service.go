@@ -331,6 +331,8 @@ func resolveCategory(raw string) (string, bool) {
 		return "providers", true
 	case "coding-agent", "coding_agent", "coding agent":
 		return "coding-agents", true
+	case "personal-agent", "personal_agent", "personal agent":
+		return "personal-agents", true
 	}
 	for _, def := range categories {
 		if raw == def.slug || raw == strings.ToLower(def.prefix) {

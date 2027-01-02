@@ -563,7 +563,7 @@ paths:
             grup. Parameter ini sama fungsinya dengan `category`.
           schema:
             type: string
-            enum: [all, ade, provider, coding-agent]
+            enum: [all, ade, provider, coding-agent, personal-agent]
             default: all
           example: provider
         - name: category
@@ -572,7 +572,7 @@ paths:
           description: Nama lama untuk `group`. Terima slug atau prefix id, case-insensitive.
           schema:
             type: string
-            enum: [providers, coding-agents, ade, p, ca]
+            enum: [providers, coding-agents, ade, personal-agents, p, ca, pa]
           example: providers
         - name: q
           in: query
@@ -668,7 +668,7 @@ paths:
       tags: [tools]
       responses:
         "200":
-          description: Daftar 3 kategori tools beserta jumlah baris hasil sync terakhir
+          description: Daftar 4 kategori tools beserta jumlah baris hasil sync terakhir
           content:
             application/json:
               schema:
@@ -1484,7 +1484,7 @@ components:
           example: P-001
         category:
           type: string
-          enum: [providers, coding-agents, ade]
+          enum: [providers, coding-agents, ade, personal-agents]
         name:
           type: string
           example: OpenAI
