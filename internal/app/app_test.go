@@ -302,8 +302,8 @@ func TestAppToolsRoutesAreServed(t *testing.T) {
 	if err := json.Unmarshal(res.Body.Bytes(), &cats); err != nil {
 		t.Fatalf("decode tools categories: %v", err)
 	}
-	if len(cats) != 3 || cats[0].Slug != "providers" || cats[0].Count != 0 {
-		t.Fatalf("tools categories = %+v, want 3 rows with count 0", cats)
+	if len(cats) != 4 || cats[0].Slug != "providers" || cats[0].Count != 0 {
+		t.Fatalf("tools categories = %+v, want 4 rows with count 0", cats)
 	}
 }
 

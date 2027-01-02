@@ -75,7 +75,7 @@ func TestSchedulerRunSyncsAtStartupAndStopsWithContext(t *testing.T) {
 	}()
 
 	deadline := time.Now().Add(5 * time.Second)
-	for len(listTools(t, store)) != 10 {
+	for len(listTools(t, store)) != 13 {
 		if time.Now().After(deadline) {
 			t.Fatal("Run() did not store the startup sync result")
 		}
@@ -90,7 +90,7 @@ func TestSchedulerRunSyncsAtStartupAndStopsWithContext(t *testing.T) {
 	}
 
 	logged := logBuf.String()
-	for _, field := range []string{"total=10", "inserted=10", "updated=0", "deleted=0", "unchanged=0"} {
+	for _, field := range []string{"total=13", "inserted=13", "updated=0", "deleted=0", "unchanged=0"} {
 		if !strings.Contains(logged, field) {
 			t.Fatalf("log = %q, want %q", logged, field)
 		}

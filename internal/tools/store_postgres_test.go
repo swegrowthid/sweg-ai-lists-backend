@@ -264,8 +264,8 @@ func TestPostgresStoreIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("initial mem Sync() error = %v", err)
 	}
-	if firstPG != (SyncResult{Total: 10, Inserted: 10}) || firstPG != firstMem {
-		t.Fatalf("initial Sync() pg=%+v mem=%+v, want Total=10 Inserted=10", firstPG, firstMem)
+	if firstPG != (SyncResult{Total: 13, Inserted: 13}) || firstPG != firstMem {
+		t.Fatalf("initial Sync() pg=%+v mem=%+v, want Total=13 Inserted=13", firstPG, firstMem)
 	}
 
 	readUpdatedAt := func() map[string]time.Time {
@@ -297,8 +297,8 @@ func TestPostgresStoreIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("noop pg Sync() error = %v", err)
 	}
-	if noopPG != (SyncResult{Total: 10, Unchanged: 10}) {
-		t.Fatalf("noop pg Sync() = %+v, want Total=10 Unchanged=10", noopPG)
+	if noopPG != (SyncResult{Total: 13, Unchanged: 13}) {
+		t.Fatalf("noop pg Sync() = %+v, want Total=13 Unchanged=13", noopPG)
 	}
 	afterNoop := readUpdatedAt()
 	for id, prevTS := range beforeNoop {
@@ -315,8 +315,8 @@ func TestPostgresStoreIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("pg Sync() after flag error = %v", err)
 	}
-	if flaggedPG != (SyncResult{Total: 10, Unchanged: 10}) {
-		t.Fatalf("pg Sync() after flag = %+v, want Total=10 Unchanged=10", flaggedPG)
+	if flaggedPG != (SyncResult{Total: 13, Unchanged: 13}) {
+		t.Fatalf("pg Sync() after flag = %+v, want Total=13 Unchanged=13", flaggedPG)
 	}
 	// Mirror the flag in the memory store so parity checks below stay valid.
 	memCurrent, err := memStore.List(ctx, ListFilter{})
@@ -359,6 +359,7 @@ func TestPostgresStoreIntegration(t *testing.T) {
 		{Category: "providers"},
 		{Category: "coding-agents"},
 		{Category: "ade"},
+		{Category: "personal-agents"},
 		{Sort: SortName, Order: OrderAsc},
 		{Sort: SortName, Order: OrderDesc},
 		{Sort: SortUpdated, Order: OrderAsc},
@@ -425,6 +426,9 @@ func TestPostgresStoreIntegration(t *testing.T) {
 	})
 
 	time.Sleep(25 * time.Millisecond)
+	// Snapshot after the manual flag UPDATE: that statement fires the
+	// updated_at trigger, so the pre-flag snapshot would always differ.
+	beforeDiff := readUpdatedAt()
 	diffPG, err := pgStore.Sync(ctx, mutated)
 	if err != nil {
 		t.Fatalf("diff pg Sync() error = %v", err)
@@ -433,17 +437,19 @@ func TestPostgresStoreIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("diff mem Sync() error = %v", err)
 	}
-	wantDiff := SyncResult{Total: 10, Inserted: 1, Updated: 1, Deleted: 1, Unchanged: 8}
+	// Deleting ADE-048 shifts the three PA rows one position up, so they count as
+	// updated next to the renamed ADE-012.
+	wantDiff := SyncResult{Total: 13, Inserted: 1, Updated: 4, Deleted: 1, Unchanged: 8}
 	if diffPG != wantDiff || diffPG != diffMem {
 		t.Fatalf("diff Sync() pg=%+v mem=%+v, want %+v", diffPG, diffMem, wantDiff)
 	}
 
 	afterDiff := readUpdatedAt()
-	if !afterDiff["ADE-012"].After(afterNoop["ADE-012"]) {
-		t.Fatalf("updated row ADE-012 updated_at did not advance: %v -> %v", afterNoop["ADE-012"], afterDiff["ADE-012"])
+	if !afterDiff["ADE-012"].After(beforeDiff["ADE-012"]) {
+		t.Fatalf("updated row ADE-012 updated_at did not advance: %v -> %v", beforeDiff["ADE-012"], afterDiff["ADE-012"])
 	}
-	if !afterDiff["P-001"].Equal(afterNoop["P-001"]) {
-		t.Fatalf("unchanged row P-001 updated_at changed: %v -> %v", afterNoop["P-001"], afterDiff["P-001"])
+	if !afterDiff["P-001"].Equal(beforeDiff["P-001"]) {
+		t.Fatalf("unchanged row P-001 updated_at changed: %v -> %v", beforeDiff["P-001"], afterDiff["P-001"])
 	}
 
 	// Verify LIKE metacharacter escaping matches literal "%_\" only.
@@ -459,7 +465,7 @@ func TestPostgresStoreIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("clear pg Sync() error = %v", err)
 	}
-	if cleared != (SyncResult{Deleted: 10}) {
-		t.Fatalf("clear pg Sync() = %+v, want Deleted=10", cleared)
+	if cleared != (SyncResult{Deleted: 13}) {
+		t.Fatalf("clear pg Sync() = %+v, want Deleted=13", cleared)
 	}
 }

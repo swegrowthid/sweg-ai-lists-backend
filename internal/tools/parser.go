@@ -38,6 +38,7 @@ var categories = []categoryDef{
 	{slug: "providers", name: "Providers", prefix: "P", file: "providers.md", shape: shapeProviders},
 	{slug: "coding-agents", name: "Coding Agents", prefix: "CA", file: "codingagents.md", shape: shapeAgents},
 	{slug: "ade", name: "AI Dev Environment", prefix: "ADE", file: "ade.md", shape: shapeADE},
+	{slug: "personal-agents", name: "Personal AI Agents", prefix: "PA", file: "personalagents.md", shape: shapeAgents},
 }
 
 // toolIDPattern matches the id column: a prefix, a dash, digits (P-001).

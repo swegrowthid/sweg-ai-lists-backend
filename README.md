@@ -120,7 +120,7 @@ Server jalan di `127.0.0.1:8790`. Data hilang saat proses mati.
 | `MAIL_FROM` | kosong | Pengirim email, mis. `swegai <noreply@ai-sweg.my.id>`. Alamat amplop diambil dari `<...>`, display name tetap di header `From`. Wajib saat kirim aktif. |
 | `MAGIC_LINK_TTL` | `15m` | Umur tautan dan kode login magic link satu kali pakai. |
 | `MAGIC_LINK_BASE_URL` | `http://localhost:4321/login/magic` (dev) | URL halaman konfirmasi frontend untuk magic link. Di prod: `https://ai.swegrowth.id/login/magic`. Wajib di prod. |
-| `TOOLS_SOURCE` | kosong (GitHub default) | Override sumber markdown tools: URL raw base (`http://`/`https://`) atau direktori lokal berisi `providers.md`, `codingagents.md`, `ade.md`. |
+| `TOOLS_SOURCE` | kosong (GitHub default) | Override sumber markdown tools: URL raw base (`http://`/`https://`) atau direktori lokal berisi `providers.md`, `codingagents.md`, `ade.md`, `personalagents.md`. |
 | `TOOLS_SYNC_INTERVAL` | `24h` | Interval sync berkala katalog tools (durasi Go `> 0`). Nilai kosong, tidak valid, atau `<= 0` jatuh ke `24h`. |
 
 Prod butuh `CORS_ORIGINS=https://ai.swegrowth.id` agar frontend statis bisa panggil API dari browser. Halaman konfirmasi login ada di `MAGIC_LINK_BASE_URL=https://ai.swegrowth.id/login/magic`.
@@ -260,9 +260,9 @@ berikutnya mencoba lagi. Endpoint tidak pernah memanggil sumber.
 ## Tools
 
 `GET /tools` menyajikan katalog tools AI dari repo
-`github.com/swegrowthid/tools-ai-swe-growth`. Tiga file markdown di repo itu
+`github.com/swegrowthid/tools-ai-swe-growth`. Empat file markdown di repo itu
 tetap menjadi sumber kebenaran tunggal (SSOT): `providers.md`,
-`codingagents.md`, dan `ade.md`. Parser membaca tabel markdown dan
+`codingagents.md`, `ade.md`, dan `personalagents.md`. Parser membaca tabel markdown dan
 menyelaraskan hasilnya secara transaksional ke tabel Postgres `tools` (migrasi
 `00016_create_tools.sql`), dengan urutan `position` eksplisit. Saat pool DB
 nil (test dan `cmd/memserver`), katalog memakai store in-memory.
@@ -276,8 +276,10 @@ data terakhir di Postgres tetap tersaji dan run berikutnya mencoba lagi.
 
 - `GET /tools/categories` menjawab mapping: `providers` (prefix `P`,
   `providers.md`), `coding-agents` (`CA`, `codingagents.md`), `ade` (`ADE`,
-  `ade.md`), plus `count` baris hasil sync terakhir.
-- `?category=` terima slug atau prefix, case-insensitive: `providers` = `p`.
+  `ade.md`), `personal-agents` (`PA`, `personalagents.md`), plus `count` baris
+  hasil sync terakhir.
+- `?category=` terima slug atau prefix, case-insensitive: `providers` = `p`,
+  `personal-agents` = `pa` (alias `personal-agent`).
 - `?q=` cocokkan substring case-insensitive pada nama, label situs, status,
   minimum spend, dan fitur AI (`ai_features`).
 - `?indonesian=true` hanya kembalikan tool kreator Indonesia
@@ -366,6 +368,7 @@ Goose melacak versi di `goose_db_version`. Migrasi lama tidak boleh ditulis ulan
 | `00016_create_tools.sql` | Tabel `tools` untuk katalog tools AI hasil sync markdown (SSOT), termasuk urutan `position`. |
 | `00019_enable_rls.sql` | RLS aktif untuk semua tabel aplikasi di `public`; akses `anon`/`authenticated` dicabut. |
 | `00020_drop_wanted_posts.sql` | Hapus tabel `wanted_posts`. Rollback membuat ulang tabel kosong, index, dan RLS; baris lama tidak kembali. |
+| `00021_tools_personal_agents_category.sql` | Lebarkan CHECK `tools.category` untuk kategori keempat `personal-agents`. Rollback menghapus baris PA dan vote-nya, lalu mengembalikan CHECK lama. |
 
 Migrasi memakai `MIGRATE_DB_URL` (fallback `DB_URL`) dan wajib port `5432`. Port transaksi `6543` ditolak untuk migrasi. Koneksi remote wajib TLS (`require`, `verify-ca`, atau `verify-full`). Tabel aplikasi punya RLS sejak `00019`. Lihat panduan deploy.
 

@@ -32,8 +32,8 @@ func TestToolsEndpointListsTheCatalog(t *testing.T) {
 	if err := json.Unmarshal(res.Body.Bytes(), &list); err != nil {
 		t.Fatalf("decode response: %v", err)
 	}
-	if len(list.Data) != 10 || list.Meta.Total != 10 {
-		t.Fatalf("list = %+v, want the whole catalog of 10", list)
+	if len(list.Data) != 13 || list.Meta.Total != 13 {
+		t.Fatalf("list = %+v, want the whole catalog of 13", list)
 	}
 }
 
@@ -55,6 +55,32 @@ func TestToolsEndpointFiltersByCategoryAndQuery(t *testing.T) {
 	}
 	if len(agents.Data) != 3 || agents.Meta.Total != 3 {
 		t.Fatalf("agents = %+v, want the 3 coding agents", agents)
+	}
+
+	res = httptest.NewRecorder()
+	mux.ServeHTTP(res, httptest.NewRequest(http.MethodGet, "/tools?category=personal-agents", nil))
+	if res.Code != http.StatusOK {
+		t.Fatalf("personal-agents status = %d; body = %s", res.Code, res.Body.String())
+	}
+	var personal ListResult
+	if err := json.Unmarshal(res.Body.Bytes(), &personal); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if ids := idsCSV(personal.Data); ids != "PA-001,PA-003,PA-056" || personal.Meta.Total != 3 {
+		t.Fatalf("personal-agents = %+v, want the 3 personal agents", personal)
+	}
+
+	res = httptest.NewRecorder()
+	mux.ServeHTTP(res, httptest.NewRequest(http.MethodGet, "/tools?group=personal-agent", nil))
+	if res.Code != http.StatusOK {
+		t.Fatalf("personal-agent group status = %d; body = %s", res.Code, res.Body.String())
+	}
+	var personalGroup ListResult
+	if err := json.Unmarshal(res.Body.Bytes(), &personalGroup); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if ids := idsCSV(personalGroup.Data); ids != "PA-001,PA-003,PA-056" || personalGroup.Meta.Total != 3 {
+		t.Fatalf("personal-agent group = %+v, want the 3 personal agents", personalGroup)
 	}
 
 	res = httptest.NewRecorder()
@@ -99,8 +125,11 @@ func TestToolsEndpointServesCategoriesAndDetail(t *testing.T) {
 	if err := json.Unmarshal(res.Body.Bytes(), &cats); err != nil {
 		t.Fatalf("decode categories: %v", err)
 	}
-	if len(cats) != 3 || cats[0].Slug != "providers" || cats[0].Prefix != "P" || cats[0].Count != 4 {
-		t.Fatalf("categories = %+v, want providers/P/4 first", cats)
+	if len(cats) != 4 || cats[0].Slug != "providers" || cats[0].Prefix != "P" || cats[0].Count != 4 {
+		t.Fatalf("categories = %+v, want providers/P/4 first of 4", cats)
+	}
+	if cats[3].Slug != "personal-agents" || cats[3].Name != "Personal AI Agents" || cats[3].Prefix != "PA" || cats[3].SourceFile != "personalagents.md" || cats[3].Count != 3 {
+		t.Fatalf("categories[3] = %+v, want personal-agents/Personal AI Agents/PA/personalagents.md/3", cats[3])
 	}
 
 	// The literal route wins over the {id} wildcard.
@@ -115,6 +144,19 @@ func TestToolsEndpointServesCategoriesAndDetail(t *testing.T) {
 	}
 	if tool.Name != "Devin" || tool.Category != "coding-agents" {
 		t.Fatalf("detail = %+v, want Devin in coding-agents", tool)
+	}
+
+	res = httptest.NewRecorder()
+	mux.ServeHTTP(res, httptest.NewRequest(http.MethodGet, "/tools/pa-001", nil))
+	if res.Code != http.StatusOK {
+		t.Fatalf("personal detail status = %d; body = %s", res.Code, res.Body.String())
+	}
+	var personal Tool
+	if err := json.Unmarshal(res.Body.Bytes(), &personal); err != nil {
+		t.Fatalf("decode personal detail: %v", err)
+	}
+	if personal.Name != "Meta Muse" || personal.Category != "personal-agents" {
+		t.Fatalf("personal detail = %+v, want Meta Muse in personal-agents", personal)
 	}
 
 	res = httptest.NewRecorder()
@@ -152,8 +194,8 @@ func TestToolsEndpointEmptyStoreAnswersEmptyPage(t *testing.T) {
 		t.Fatalf("decode categories: %v", err)
 	}
 	// The mapping is static: it answers even before the first sync, count 0.
-	if len(cats) != 3 || cats[0].Count != 0 {
-		t.Fatalf("categories before sync = %+v, want 3 rows with count 0", cats)
+	if len(cats) != 4 || cats[0].Count != 0 {
+		t.Fatalf("categories before sync = %+v, want 4 rows with count 0", cats)
 	}
 }
 
@@ -186,10 +228,11 @@ func TestToolsEndpointSortsGroupsAndPages(t *testing.T) {
 		target, want string
 		total        int
 	}{
-		{"/tools?group=all&sort=name", "ADE-001,CA-018,CA-001,P-005,P-153,CA-054,P-026,P-001,ADE-012,ADE-048", 10},
+		{"/tools?group=all&sort=name", "ADE-001,CA-018,CA-001,P-005,P-153,PA-001,CA-054,P-026,P-001,PA-056,PA-003,ADE-012,ADE-048", 13},
 		{"/tools?group=provider&sort=name", "P-005,P-153,P-026,P-001", 4},
 		{"/tools?group=coding-agent&sort=name", "CA-018,CA-001,CA-054", 3},
 		{"/tools?group=ade&sort=name", "ADE-001,ADE-012,ADE-048", 3},
+		{"/tools?group=personal-agent&sort=name", "PA-001,PA-056,PA-003", 3},
 		{"/tools?category=ca&sort=name", "CA-018,CA-001,CA-054", 3},
 	} {
 		got := get(tc.target)
@@ -205,22 +248,22 @@ func TestToolsEndpointSortsGroupsAndPages(t *testing.T) {
 	if ids := idsCSV(first.Data); ids != "ADE-001,CA-018,CA-001,P-005" {
 		t.Fatalf("page 1 ids = %s, want the first 4 by name", ids)
 	}
-	if first.Meta != (PageMeta{Page: 1, PerPage: 4, Total: 10, TotalPages: 3}) {
-		t.Fatalf("page 1 meta = %+v, want 1/4/10/3", first.Meta)
+	if first.Meta != (PageMeta{Page: 1, PerPage: 4, Total: 13, TotalPages: 4}) {
+		t.Fatalf("page 1 meta = %+v, want 1/4/13/4", first.Meta)
 	}
 
 	past := get("/tools?sort=name&per_page=4&page=99")
 	if len(past.Data) != 0 {
 		t.Fatalf("page 99 ids = %s, want no rows", idsCSV(past.Data))
 	}
-	if past.Meta != (PageMeta{Page: 99, PerPage: 4, Total: 10, TotalPages: 3}) {
+	if past.Meta != (PageMeta{Page: 99, PerPage: 4, Total: 13, TotalPages: 4}) {
 		t.Fatalf("page 99 meta = %+v, want the real total on an empty page", past.Meta)
 	}
 
 	// Time added, newest first.
 	newest := get("/tools?sort=updated&order=desc&per_page=3")
-	if ids := idsCSV(newest.Data); ids != "ADE-048,CA-054,P-153" {
-		t.Fatalf("newest first ids = %s, want ADE-048,CA-054,P-153", ids)
+	if ids := idsCSV(newest.Data); ids != "PA-001,PA-003,PA-056" {
+		t.Fatalf("newest first ids = %s, want PA-001,PA-003,PA-056", ids)
 	}
 }
 

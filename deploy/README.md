@@ -116,9 +116,10 @@ protection rules di environment itu bila perlu tinjauan manual.
 - Sync news dan tools jalan di dalam proses API, bukan unit systemd terpisah:
   - News: sekali saat start, lalu tiap 6 jam. Gagal sync = log warning, daftar
     news lama tetap tersaji.
-  - Tools: markdown (`providers.md`, `codingagents.md`, `ade.md`) tetap
+  - Tools: markdown (`providers.md`, `codingagents.md`, `ade.md`,
+    `personalagents.md`) tetap
     menjadi SSOT dan disinkronkan ke tabel Postgres `tools` (migrasi
-    `00016_create_tools.sql`) sekali saat start lalu tiap 24 jam (atau sesuai
+    `00016_create_tools.sql` dan `00021_tools_personal_agents_category.sql`) sekali saat start lalu tiap 24 jam (atau sesuai
     `TOOLS_SYNC_INTERVAL`, sumber lewat `TOOLS_SOURCE`). Untuk sync manual,
     jalankan `make sync-tools` di lokal atau `/opt/sweg-ai/bin/synctools`
     (opsional `-source <url-atau-dir>`) di server. Gagal sync = log warning,
