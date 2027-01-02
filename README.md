@@ -18,7 +18,7 @@ store_memory.go   adapter in-memory (test, dev)
 http.go           batas HTTP + mapping error ke status
 ```
 
-Paket domain: `user`, `auth`, `post`, `news`, `tools`, `wanted`. Paket `health` hanya service + http.
+Paket domain: `user`, `auth`, `post`, `news`, `tools`. Paket `health` hanya service + http.
 Paket platform: `config`, `db`, `httpserver`, `logger`, `docs`, `id`, `validator`, `mailer`.
 Wiring graf ada di `internal/app/app.go`. `main` hanya bangun resource lalu jalan.
 
@@ -30,7 +30,6 @@ mux -> auth.Handler -> auth.Magic -> user.Service + MagicStore + mailer.Mailer +
 mux -> post.Handler -> post.Service -> post.Store
 mux -> news.Handler -> news.Service -> news.Store
 mux -> tools.Handler -> tools.Service -> tools.Store + tools.VoteStore (memory tanpa pool, Postgres bila pool ada; migrasi 00011 & 00016)
-mux -> wanted.Handler -> wanted.Service -> wanted.Store + post.Service
 ```
 
 Nil pool jatuh ke memory store. Itu dipakai test dan `cmd/memserver`.
@@ -50,11 +49,10 @@ internal/auth      login, refresh, logout, middleware JWT
 internal/post      categories + posts
 internal/news      ingest multi-sumber berita AI (feed RSS/Atom + listing blog)
 internal/tools     katalog tools AI dari markdown tools-ai-swe-growth
-internal/wanted    daftar wanted publik untuk post, tanpa login
 internal/health    liveness + readiness
 internal/platform  config, db, httpserver, logger, docs, id, validator
 api/openapi.yaml   kontrak API
-migrations/        skema goose, additif saja
+migrations/        skema goose berversi
 deploy/            unit systemd + panduan server
 plans/             dokumen keputusan
 ```
@@ -184,9 +182,6 @@ Hal lain yang menjaga email tetap di inbox:
 | `GET` | `/posts/{slug}` | tidak | Detail post dengan satu item isi. |
 | `PUT` | `/posts/{slug}` | ya | Ubah post sendiri: title, category, derivative, value. Slug tidak berubah. |
 | `DELETE` | `/posts/{slug}` | ya | Hapus post sendiri. Jawab 204. |
-| `GET` | `/wanted` | tidak | Daftar post wanted, tanpa items, terbaru ditandai dulu. |
-| `POST` | `/wanted` | tidak | Tandai post wanted. Duplikat idempotent jawab 200. |
-| `DELETE` | `/wanted/{slug}` | tidak | Hapus post dari wanted. Jawab 204. |
 | `GET` | `/news` | tidak | Daftar news AI dari beberapa sumber yang dikonfigurasi, terbit terbaru dulu. Tiap baris bawa `source`. |
 | `GET` | `/tools` | tidak (Bearer opsional untuk `voted`) | Daftar tools AI urut katalog. Tiap item bawa `votes` + `voted` (`false` untuk anonim). Filter `?category=` dan `?q=` (nama, situs, status, min spend, fitur AI). Sort `?sort=votes` default `desc`. |
 | `GET` | `/tools/categories` | tidak | Mapping kategori tools: slug, prefix, file sumber, count. |
@@ -304,20 +299,6 @@ data terakhir di Postgres tetap tersaji dan run berikutnya mencoba lagi.
   ascending. Validasi katalog: tool tak dikenal jawab 404 `tool not found`.
   Vote disimpan di tabel `tool_votes` (migrasi `00011`).
 
-## Wanted
-
-`GET /wanted` menyajikan daftar wanted publik untuk post: satu baris per
-post yang ditandai wanted, tanpa login. Tabel `wanted_posts` menyimpan satu
-baris per `post_id`, jadi tandai ulang tidak pernah menggandakan baris.
-
-- `POST /wanted` terima `{"slug":"..."}`. Baris baru jawab 201 dengan post
-  bentuk list (tanpa items, untuk kartu). Slug yang sudah wanted jawab 200
-  dengan post yang sama: idempotent, bukan 409.
-- `GET /wanted` jawab array post bentuk list, paling baru ditandai dulu.
-- `DELETE /wanted/{slug}` cabut tanda. Jawab 204. Post tak dikenal jawab
-  404 `post not found`; post yang tidak wanted jawab 404 `wanted entry not found`.
-- Hapus post hapus baris wanted-nya lewat `ON DELETE CASCADE`.
-
 ## Auth
 
 Login pakai username ATAU email. Email case-insensitive. Salah identifier dan salah password jawab 401 generik yang sama.
@@ -384,6 +365,7 @@ Goose melacak versi di `goose_db_version`. Migrasi lama tidak boleh ditulis ulan
 | `00015_news_source.sql` | Kolom `news.source` + backfill baris lama ke `zainfathoni.com` + index `(source, published_at DESC, id)`. |
 | `00016_create_tools.sql` | Tabel `tools` untuk katalog tools AI hasil sync markdown (SSOT), termasuk urutan `position`. |
 | `00019_enable_rls.sql` | RLS aktif untuk semua tabel aplikasi di `public`; akses `anon`/`authenticated` dicabut. |
+| `00020_drop_wanted_posts.sql` | Hapus tabel `wanted_posts`. Rollback membuat ulang tabel kosong, index, dan RLS; baris lama tidak kembali. |
 
 Migrasi memakai `MIGRATE_DB_URL` (fallback `DB_URL`) dan wajib port `5432`. Port transaksi `6543` ditolak untuk migrasi. Koneksi remote wajib TLS (`require`, `verify-ca`, atau `verify-full`). Tabel aplikasi punya RLS sejak `00019`. Lihat panduan deploy.
 
